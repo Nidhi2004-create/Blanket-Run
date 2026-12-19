@@ -54,7 +54,7 @@ export default function CollectionPoint() {
   }
 
   return (
-    <PageShell title="🎁 Collection point">
+    <PageShell title=" Collection point">
       <form onSubmit={submit} className="glass p-4 mb-6 space-y-3">
         <input className="field" placeholder="Collection point name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         <select className="field" value={form.itemType} onChange={(e) => setForm({ ...form, itemType: e.target.value })}>

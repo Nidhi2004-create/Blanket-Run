@@ -94,6 +94,7 @@ export const listPickups = (params = {}) => request(`/pickups?${new URLSearchPar
 export const createPickup = (body) => post("/pickups", body);
 export const claimPickup = (body) => post("/pickups/claim", body);
 export const deliverPickup = (body) => post("/pickups/deliver", body);
+export const reassignPickup = (body) => post("/pickups/reassign", body);
 export const listRequests = (params = {}) => request(`/requests?${new URLSearchParams(params)}`);
 export const createRequest = (body) => post("/requests", body);
 export const updateRequest = (id, body) =>
