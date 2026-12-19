@@ -87,6 +87,12 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Error creating request:", error);
 
+    if (error instanceof SyntaxError) {
+      return response(400, {
+        error: "Invalid JSON request body",
+      });
+    }
+
     return response(500, {
       error: "Failed to create request",
     });

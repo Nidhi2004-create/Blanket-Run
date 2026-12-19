@@ -31,7 +31,7 @@ exports.handler = async (event) => {
 
     if (!validStatus.includes(status)) {
       return response(400, {
-        error: "Invalid status. Use open, fulfilled or all",
+        error: "Invalid status. Use open, cancelled or all",
       });
     }
 
@@ -85,7 +85,7 @@ exports.handler = async (event) => {
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
 
-    return response(200, requests);
+    return response(200, { requests });
   } catch (error) {
     console.error("Error fetching requests:", error);
 

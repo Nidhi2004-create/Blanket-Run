@@ -52,7 +52,6 @@ exports.handler = async (event) => {
       claimedAt: null,
       requestId: null,
       requestVersion: null,
-      requestQuantity: null,
       deliveredAt: null,
     };
 
@@ -68,8 +67,14 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Error creating pickup:", error);
 
+    if (error instanceof SyntaxError) {
+      return response(400, {
+        error: "Invalid JSON request body",
+      });
+    }
+
     return response(500, {
       error: "Unable to create pickup",
     });
-  }
+}
 };
