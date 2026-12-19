@@ -1,5 +1,9 @@
 const { docClient } = require("../config/dynamo");
-const { UpdateCommand, GetCommand } = require("@aws-sdk/lib-dynamodb");
+const {
+  UpdateCommand,
+  GetCommand,
+  ScanCommand,
+} = require("@aws-sdk/lib-dynamodb");
 const { response } = require("../utils/response");
 
 exports.handler = async (event) => {
@@ -72,7 +76,22 @@ exports.handler = async (event) => {
         error: "Status can only be updated to cancelled",
       });
     }
+    // Fetch the existing request before updating it
+    const existingResult = await docClient.send(
+      new GetCommand({
+        TableName: process.env.REQUESTS_TABLE,
+        Key: { requestId },
+        ConsistentRead: true,
+      }),
+    );
 
+    const existingRequest = existingResult.Item;
+
+    if (!existingRequest) {
+      return response(404, {
+        error: "Request not found",
+      });
+    }
     const updateFields = {};
     if (quantity !== undefined) {
       updateFields.quantity = quantity;
@@ -118,8 +137,76 @@ exports.handler = async (event) => {
     };
 
     const result = await docClient.send(new UpdateCommand(updateParams));
+    const updatedRequest = result.Attributes;
+
+    // Check whether the request was cancelled or its quantity reduced
+    const needsRedirect =
+      updatedRequest.status === "cancelled" ||
+      (existingRequest.quantity !== undefined &&
+        updatedRequest.quantity < existingRequest.quantity);
+
+    let redirectSuggestions = [];
+    let affectedPickups = [];
+
+    if (needsRedirect) {
+      // Find pickups claimed against this request
+      const pickupResult = await docClient.send(
+        new ScanCommand({
+          TableName: process.env.PICKUPS_TABLE,
+          FilterExpression: "requestId = :requestId AND #status = :claimed",
+          ExpressionAttributeNames: {
+            "#status": "status",
+          },
+          ExpressionAttributeValues: {
+            ":requestId": requestId,
+            ":claimed": "claimed",
+          },
+        }),
+      );
+
+      affectedPickups = pickupResult.Items || [];
+
+      // Find alternative open requests only if a claimed pickup exists
+      if (affectedPickups.length > 0) {
+        const suggestionsResult = await docClient.send(
+          new ScanCommand({
+            TableName: process.env.REQUESTS_TABLE,
+            FilterExpression:
+              "#status = :open AND itemType = :itemType AND requestId <> :requestId",
+            ExpressionAttributeNames: {
+              "#status": "status",
+            },
+            ExpressionAttributeValues: {
+              ":open": "open",
+              ":itemType": existingRequest.itemType,
+              ":requestId": requestId,
+            },
+          }),
+        );
+
+        redirectSuggestions = suggestionsResult.Items || [];
+
+        // Prioritise same-area requests, then other areas
+        redirectSuggestions.sort((a, b) => {
+          const aSameArea =
+            a.area?.toLowerCase() === existingRequest.area?.toLowerCase();
+
+          const bSameArea =
+            b.area?.toLowerCase() === existingRequest.area?.toLowerCase();
+
+          if (aSameArea && !bSameArea) return -1;
+          if (!aSameArea && bSameArea) return 1;
+
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        });
+      }
+    }
+
     return response(200, {
-      request: result.Attributes,
+      request: updatedRequest,
+      redirectRequired: needsRedirect && affectedPickups.length > 0,
+      affectedPickups,
+      redirectSuggestions,
     });
   } catch (error) {
     if (error.name === "ConditionalCheckFailedException") {

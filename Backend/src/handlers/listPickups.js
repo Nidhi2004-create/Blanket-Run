@@ -1,14 +1,26 @@
 const { ScanCommand } = require("@aws-sdk/lib-dynamodb");
-
 const { docClient } = require("../config/dynamo");
-
 const { response } = require("../utils/response");
 
 exports.handler = async (event) => {
   try {
     // query parameters
     const params = event.queryStringParameters || {};
-    const { status = "available", area, claimedBy, collectionPoint } = params;
+    const {
+      status: rawStatus = "available",
+      area,
+      claimedBy,
+      collectionPoint,
+      itemType,
+    } = params;
+    if (typeof rawStatus !== "string") {
+      return response(400, {
+        error: "Status must be valid text",
+      });
+    }
+
+    const status = rawStatus.toLowerCase().trim();
+
     // Validate status
     const validStatus = ["available", "claimed", "delivered", "all"];
 
@@ -18,6 +30,16 @@ exports.handler = async (event) => {
       });
     }
     const optionalFilters = { area, claimedBy, collectionPoint };
+
+    if (
+      itemType !== undefined &&
+      (typeof itemType !== "string" ||
+        !["blanket", "jacket"].includes(itemType.trim().toLowerCase()))
+    ) {
+      return response(400, {
+        error: "Item type must be blanket or jacket",
+      });
+    }
 
     for (const [field, value] of Object.entries(optionalFilters)) {
       if (value !== undefined && (typeof value !== "string" || !value.trim())) {
@@ -59,6 +81,15 @@ exports.handler = async (event) => {
       expressionValues[":collectionPoint"] = collectionPoint.trim();
     }
 
+    if (itemType) {
+      filters.push("#itemType = :itemType");
+      expressionNames["#itemType"] = "itemType";
+      expressionValues[":itemType"] = itemType.trim().toLowerCase();
+    }
+
+    if (!process.env.PICKUPS_TABLE) {
+      throw new Error("PICKUPS_TABLE environment variable is missing");
+    }
     const scanParams = {
       TableName: process.env.PICKUPS_TABLE,
     };

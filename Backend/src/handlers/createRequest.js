@@ -17,7 +17,14 @@ exports.handler = async (event) => {
     const { shelterName, itemType, quantity, area, neededBy } = body;
 
     // Validate required fields
-    if (!shelterName || !itemType || !quantity || !area || !neededBy) {
+    if (
+      !shelterName ||
+      !itemType ||
+      quantity === undefined ||
+      quantity === null ||
+      !area ||
+      !neededBy
+    ) {
       return response(400, {
         error: "All fields are required",
       });
@@ -36,7 +43,7 @@ exports.handler = async (event) => {
 
     if (
       typeof itemType !== "string" ||
-      !["blanket", "jacket"].includes(itemType.toLowerCase())
+      !["blanket", "jacket"].includes(itemType.trim().toLowerCase())
     ) {
       return response(400, {
         error: "Item type must be blanket or jacket",
@@ -65,7 +72,7 @@ exports.handler = async (event) => {
     const requestItem = {
       requestId,
       shelterName: shelterName.trim(),
-      itemType: itemType.toLowerCase(),
+      itemType: itemType.toLowerCase().trim(),
       quantity: Number(quantity),
       area: area.trim(),
       neededBy: neededByDate.toISOString(),

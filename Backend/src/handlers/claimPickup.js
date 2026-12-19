@@ -1,17 +1,34 @@
 const { docClient } = require("../config/dynamo");
 const { response } = require("../utils/response");
-const {
-  GetCommand,
-  TransactWriteCommand,
-} = require("@aws-sdk/lib-dynamodb");
+const { GetCommand, TransactWriteCommand } = require("@aws-sdk/lib-dynamodb");
 
 exports.handler = async (event) => {
   try {
+    let body;
+
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return response(400, {
+        error: "Invalid JSON request body",
+      });
+    }
     // 1. Read and validate request body
-    const body = JSON.parse(event.body || "{}");
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return response(400, {
+        error: "Request body must be a JSON object",
+      });
+    }
     const { pickupId, volunteerName, requestId } = body;
 
-    if (!pickupId || !volunteerName || !requestId) {
+    if (
+      typeof pickupId !== "string" ||
+      !pickupId.trim() ||
+      typeof volunteerName !== "string" ||
+      !volunteerName.trim() ||
+      typeof requestId !== "string" ||
+      !requestId.trim()
+    ) {
       return response(400, {
         error: "pickupId, volunteerName and requestId are required",
       });
@@ -31,7 +48,7 @@ exports.handler = async (event) => {
         TableName: requestsTable,
         Key: { requestId },
         ConsistentRead: true,
-      })
+      }),
     );
 
     const shelterRequest = requestResult.Item;
@@ -59,8 +76,7 @@ exports.handler = async (event) => {
             ConditionCheck: {
               TableName: requestsTable,
               Key: { requestId },
-              ConditionExpression:
-                "#status = :open AND #version = :version",
+              ConditionExpression: "#status = :open AND #version = :version",
               ExpressionAttributeNames: {
                 "#status": "status",
                 "#version": "version",
@@ -92,7 +108,7 @@ exports.handler = async (event) => {
             },
           },
         ],
-      })
+      }),
     );
 
     return response(200, {
@@ -104,13 +120,13 @@ exports.handler = async (event) => {
       claimedAt,
       status: "claimed",
     });
-
   } catch (error) {
     console.error("Claim pickup error:", error);
 
     if (error.name === "TransactionCanceledException") {
       return response(409, {
-        error: "Pickup is unavailable or shelter request has changed. Please refresh and try again.",
+        error:
+          "Pickup is unavailable or shelter request has changed. Please refresh and try again.",
       });
     }
 

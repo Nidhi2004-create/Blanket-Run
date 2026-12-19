@@ -1,0 +1,166 @@
+{
+  "info": {
+    "_postman_id": "2ced0de9-966f-445d-86c8-eb71ed4a0540",
+    "name": "Blanket Run API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "54120980",
+    "_collection_link": "https://go.postman.co/collection/54120980-2ced0de9-966f-445d-86c8-eb71ed4a0540?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "API Routes",
+      "item": [
+        {
+          "name": "Create Pickup",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"itemType\": \"blanket\",\r\n  \"quantity\": 10,\r\n  \"collectionPoint\": \"Indore Community Centre\",\r\n  \"area\": \"Indore\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseURL}}/pickups",
+              "host": ["{{baseURL}}"],
+              "path": ["pickups"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Pickups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseURL}}/pickups",
+              "host": ["{{baseURL}}"],
+              "path": ["pickups"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Claim Pickup",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"pickupId\": \"{{pickupId}}\",\r\n  \"volunteerName\": \"Anu\",\r\n  \"requestId\": \"{{requestId}}\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseURL}}/pickups/claim",
+              "host": ["{{baseURL}}"],
+              "path": ["pickups", "claim"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Deliver Pickup",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"pickupId\": \"{{pickupId}}\",\r\n  \"volunteerName\": \"Anu\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseURL}}/pickups/deliver",
+              "host": ["{{baseURL}}"],
+              "path": ["pickups", "deliver"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseURL}}/requests",
+              "host": ["{{baseURL}}"],
+              "path": ["requests"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Request",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"shelterName\": \"Hope Shelter\",\r\n  \"itemType\": \"blanket\",\r\n  \"quantity\": 5,\r\n  \"area\": \"Indore\",\r\n  \"neededBy\": \"2026-12-25T00:00:00.000Z\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseURL}}/requests",
+              "host": ["{{baseURL}}"],
+              "path": ["requests"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Request",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"quantity\": 7\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseURL}}/requests/{{requestId}}",
+              "host": ["{{baseURL}}"],
+              "path": ["requests", "{{requestId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseURL",
+      "value": "https://rmt84ya3qg.execute-api.ap-southeast-2.amazonaws.com/Prod"
+    },
+    {
+      "key": "pickupId",
+      "value": ""
+    },
+    {
+      "key": "requestId",
+      "value": ""
+    }
+  ]
+}

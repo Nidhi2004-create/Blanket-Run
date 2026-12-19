@@ -6,7 +6,14 @@ exports.handler = async (event) => {
   try {
     const params = event.queryStringParameters || {};
 
-    const { status = "open", shelterName, itemType } = params;
+    const { status: rawStatus = "open", shelterName, itemType } = params;
+    if (typeof rawStatus !== "string") {
+      return response(400, {
+        error: "Status must be valid text",
+      });
+    }
+
+    const status = rawStatus.toLowerCase().trim();
     const validStatus = ["open", "cancelled", "all"];
 
     if (
@@ -22,7 +29,7 @@ exports.handler = async (event) => {
 
     if (
       itemType !== undefined &&
-      !["blanket", "jacket"].includes(itemType.toLowerCase())
+      !["blanket", "jacket"].includes(itemType.trim().toLowerCase())
     ) {
       return response(400, {
         error: "Item type must be blanket or jacket",
@@ -53,7 +60,9 @@ exports.handler = async (event) => {
       expressionNames["#itemType"] = "itemType";
       expressionValues[":itemType"] = itemType.trim().toLowerCase();
     }
-
+    if (!process.env.REQUESTS_TABLE) {
+      throw new Error("REQUESTS_TABLE environment variable is missing");
+    }
     const scanParams = {
       TableName: process.env.REQUESTS_TABLE,
     };

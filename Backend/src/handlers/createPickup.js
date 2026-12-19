@@ -1,5 +1,4 @@
 const { PutCommand } = require("@aws-sdk/lib-dynamodb");
-
 const { docClient } = require("../config/dynamo");
 const { randomUUID } = require("crypto");
 const { response } = require("../utils/response");
@@ -18,24 +17,48 @@ exports.handler = async (event) => {
       });
     }
 
-    const { itemType, quantity, collectionPoint, area } = body;
-
-    // Validate  input
+    const { quantity, collectionPoint, area } = body;
+    const itemType =
+      typeof body.itemType === "string"
+        ? body.itemType.toLowerCase().trim()
+        : body.itemType;
+    // Validate item type
     if (
-      !["blanket", "jacket"].includes(itemType) ||
+      typeof itemType !== "string" ||
+      !["blanket", "jacket"].includes(itemType.toLowerCase())
+    ) {
+      return response(400, {
+        error: "Item type must be blanket or jacket",
+      });
+    }
+
+    // Validate quantity
+    if (
       typeof quantity !== "number" ||
       !Number.isInteger(quantity) ||
       quantity <= 0 ||
-      quantity > 500 ||
-      typeof collectionPoint !== "string" ||
-      !collectionPoint.trim() ||
-      collectionPoint.trim().length > 60 ||
-      typeof area !== "string" ||
-      !area.trim()
+      quantity > 500
     ) {
       return response(400, {
-        error:
-          "Please provide valid item type, quantity, collection point and area",
+        error: "Quantity must be a positive integer between 1 and 500",
+      });
+    }
+
+    // Validate collection point
+    if (
+      typeof collectionPoint !== "string" ||
+      !collectionPoint.trim() ||
+      collectionPoint.trim().length > 60
+    ) {
+      return response(400, {
+        error: "Valid collection point is required (maximum 60 characters)",
+      });
+    }
+
+    // Validate area
+    if (typeof area !== "string" || !area.trim()) {
+      return response(400, {
+        error: "Valid area is required",
       });
     }
 
@@ -76,5 +99,5 @@ exports.handler = async (event) => {
     return response(500, {
       error: "Unable to create pickup",
     });
-}
+  }
 };
