@@ -52,10 +52,11 @@ exports.handler = async (event) => {
     if (
       typeof quantity !== "number" ||
       !Number.isInteger(quantity) ||
-      quantity <= 0
+      quantity <= 0 ||
+      quantity > 500
     ) {
       return response(400, {
-        error: "Quantity must be a positive integer",
+        error: "Quantity must be a positive integer between 1 and 500",
       });
     }
 
@@ -74,6 +75,7 @@ exports.handler = async (event) => {
       shelterName: shelterName.trim(),
       itemType: itemType.toLowerCase().trim(),
       quantity: Number(quantity),
+      claimedQuantity: 0,
       area: area.trim(),
       neededBy: neededByDate.toISOString(),
       status: "open",

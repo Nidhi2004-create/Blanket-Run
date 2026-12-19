@@ -13,12 +13,14 @@ exports.handler = async (event) => {
         error: "Invalid JSON request body",
       });
     }
-    // 1. Read and validate request body
+
+    // 1. Validate request body
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return response(400, {
         error: "Request body must be a JSON object",
       });
     }
+
     const { pickupId, volunteerName, requestId } = body;
 
     if (
@@ -42,7 +44,7 @@ exports.handler = async (event) => {
       throw new Error("DynamoDB table environment variables are missing");
     }
 
-    // 3. Read shelter request
+    // 3. Get shelter request
     const requestResult = await docClient.send(
       new GetCommand({
         TableName: requestsTable,
@@ -65,25 +67,104 @@ exports.handler = async (event) => {
       });
     }
 
-    // 4. Generate claim timestamp
+    // 4. Get pickup details
+    const pickupResult = await docClient.send(
+      new GetCommand({
+        TableName: pickupsTable,
+        Key: { pickupId },
+        ConsistentRead: true,
+      }),
+    );
+
+    const pickup = pickupResult.Item;
+
+    if (!pickup) {
+      return response(404, {
+        error: "Pickup not found",
+      });
+    }
+
+    if (pickup.status !== "available") {
+      return response(409, {
+        error: "This pickup is no longer available",
+      });
+    }
+
+    // 5. Validate pickup quantity
+    const pickupQuantity = Number(pickup.quantity);
+
+    if (
+      !Number.isInteger(pickupQuantity) ||
+      pickupQuantity < 1 ||
+      pickupQuantity > 500
+    ) {
+      return response(400, {
+        error: "Pickup quantity must be between 1 and 500",
+      });
+    }
+
+    // 6. Check item type compatibility
+    if (
+      pickup.itemType?.toLowerCase() !== shelterRequest.itemType?.toLowerCase()
+    ) {
+      return response(400, {
+        error: "Pickup item type does not match shelter request",
+      });
+    }
+
+    // 7. Calculate claimed quantity
+    const currentClaimed = Number(shelterRequest.claimedQuantity ?? 0);
+    const requestedQuantity = Number(shelterRequest.quantity);
+
+    if (
+      !Number.isInteger(currentClaimed) ||
+      currentClaimed < 0 ||
+      !Number.isInteger(requestedQuantity) ||
+      requestedQuantity < 1
+    ) {
+      return response(400, {
+        error: "Invalid shelter request quantity",
+      });
+    }
+
+    const newClaimedQuantity = currentClaimed + pickupQuantity;
+
+    if (newClaimedQuantity > requestedQuantity) {
+      return response(409, {
+        error: "Pickup quantity exceeds the remaining shelter requirement",
+        remainingQuantity: requestedQuantity - currentClaimed,
+      });
+    }
+
+    // 8. Determine request status
+    const newRequestStatus =
+      newClaimedQuantity >= requestedQuantity ? "fulfilled" : "open";
+
     const claimedAt = new Date().toISOString();
 
-    // 5. Atomically claim pickup and verify request version
+    // 9. Atomically update pickup and shelter request
     await docClient.send(
       new TransactWriteCommand({
         TransactItems: [
           {
-            ConditionCheck: {
+            Update: {
               TableName: requestsTable,
               Key: { requestId },
-              ConditionExpression: "#status = :open AND #version = :version",
+              UpdateExpression:
+                "SET claimedQuantity = :newClaimed, #status = :newStatus, updatedAt = :claimedAt",
+              ConditionExpression:
+                "#status = :open AND #version = :version AND (attribute_not_exists(claimedQuantity) OR claimedQuantity = :currentClaimed)",
               ExpressionAttributeNames: {
                 "#status": "status",
                 "#version": "version",
               },
               ExpressionAttributeValues: {
+                ":newClaimed": newClaimedQuantity,
+                ":newStatus": newRequestStatus,
+                ":claimedAt": claimedAt,
                 ":open": "open",
                 ":version": shelterRequest.version,
+                ":currentClaimed": currentClaimed,
               },
             },
           },
@@ -100,7 +181,7 @@ exports.handler = async (event) => {
               ExpressionAttributeValues: {
                 ":available": "available",
                 ":claimed": "claimed",
-                ":volunteer": volunteerName,
+                ":volunteer": volunteerName.trim(),
                 ":claimedAt": claimedAt,
                 ":requestId": requestId,
                 ":requestVersion": shelterRequest.version,
@@ -114,8 +195,13 @@ exports.handler = async (event) => {
     return response(200, {
       message: "Pickup claimed successfully",
       pickupId,
-      volunteerName,
+      volunteerName: volunteerName.trim(),
       requestId,
+      pickupQuantity,
+      claimedQuantity: newClaimedQuantity,
+      requestedQuantity,
+      remainingQuantity: requestedQuantity - newClaimedQuantity,
+      requestStatus: newRequestStatus,
       requestVersion: shelterRequest.version,
       claimedAt,
       status: "claimed",
@@ -127,12 +213,6 @@ exports.handler = async (event) => {
       return response(409, {
         error:
           "Pickup is unavailable or shelter request has changed. Please refresh and try again.",
-      });
-    }
-
-    if (error instanceof SyntaxError) {
-      return response(400, {
-        error: "Invalid JSON request body",
       });
     }
 

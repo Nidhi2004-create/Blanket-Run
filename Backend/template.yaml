@@ -1,4 +1,3 @@
-
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 
@@ -15,7 +14,6 @@ Globals:
         REQUESTS_TABLE: !Ref RequestsTable
 
 Resources:
-
   BlanketRunApi:
     Type: AWS::Serverless::Api
     Properties:
@@ -110,6 +108,32 @@ Resources:
           Properties:
             RestApiId: !Ref BlanketRunApi
             Path: /pickups/claim
+            Method: POST
+  ReassignPickupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/reassignPickup.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt RequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:TransactWriteItems
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt RequestsTable.Arn
+                - !GetAtt PickupsTable.Arn
+      Events:
+        ReassignPickup:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /pickups/reassign
             Method: POST
 
   DeliverPickupFunction:

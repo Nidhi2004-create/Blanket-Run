@@ -54,10 +54,11 @@ exports.handler = async (event) => {
       quantity !== undefined &&
       (typeof quantity !== "number" ||
         !Number.isInteger(quantity) ||
-        quantity <= 0)
+        quantity <= 0 ||
+        quantity > 500)
     ) {
       return response(400, {
-        error: "Quantity must be a positive number",
+        error: "Quantity must be a positive number between 1 and 500",
       });
     }
 
@@ -92,9 +93,29 @@ exports.handler = async (event) => {
         error: "Request not found",
       });
     }
+    const currentClaimed = Number(existingRequest.claimedQuantity ?? 0);
+
+    if (
+      quantity !== undefined &&
+      quantity < currentClaimed &&
+      status !== "cancelled"
+    ) {
+      return response(409, {
+        error: `Quantity cannot be reduced below the already claimed quantity (${currentClaimed})`,
+        claimedQuantity: currentClaimed,
+      });
+    }
+
     const updateFields = {};
+
     if (quantity !== undefined) {
       updateFields.quantity = quantity;
+
+      if (existingRequest.status !== "cancelled") {
+        const currentClaimed = Number(existingRequest.claimedQuantity ?? 0);
+
+        updateFields.status = currentClaimed >= quantity ? "fulfilled" : "open";
+      }
     }
     if (neededBy !== undefined) {
       updateFields.neededBy = new Date(neededBy).toISOString();
@@ -184,7 +205,22 @@ exports.handler = async (event) => {
           }),
         );
 
-        redirectSuggestions = suggestionsResult.Items || [];
+        redirectSuggestions = (suggestionsResult.Items || []).filter(
+          (request) => {
+            const required = Number(request.quantity);
+            const claimed = Number(request.claimedQuantity ?? 0);
+            const remaining = required - claimed;
+
+            return (
+              Number.isInteger(required) &&
+              Number.isInteger(claimed) &&
+              remaining > 0 &&
+              affectedPickups.some(
+                (pickup) => Number(pickup.quantity) <= remaining,
+              )
+            );
+          },
+        );
 
         // Prioritise same-area requests, then other areas
         redirectSuggestions.sort((a, b) => {
