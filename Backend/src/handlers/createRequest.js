@@ -34,7 +34,7 @@ exports.handler = async (event) => {
         error: "Item type must be blanket or jacket",
       });
     }
-    if (!Number.isInteger(Number(quantity)) || Number(quantity) <= 0) {
+    if (!Number.isInteger(quantity) || quantity <= 0) {
       return response(400, {
         error: "Quantity must be a positive integer",
       });
@@ -75,8 +75,14 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Error creating request:", error);
 
+    if (error instanceof SyntaxError) {
+      return response(400, {
+        error: "Invalid JSON request body",
+      });
+    }
+
     return response(500, {
       error: "Failed to create request",
     });
-  }
+}
 };

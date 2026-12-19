@@ -35,11 +35,9 @@ exports.handler = async (event) => {
       });
     }
     if (
-      quantity !== undefined &&
-      (typeof quantity !== "number" ||
-        !Number.isFinite(quantity) ||
-        quantity <= 0)
-    ) {
+  quantity !== undefined &&
+  (!Number.isInteger(quantity) || quantity <= 0)
+) {
       return response(400, {
         error: "Quantity must be a positive number",
       });

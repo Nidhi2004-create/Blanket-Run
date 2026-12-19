@@ -85,7 +85,7 @@ exports.handler = async (event) => {
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
 
-    return response(200, pickups);
+    return response(200, { pickups });
   } catch (error) {
     console.error("Error fetching pickups:", error);
 

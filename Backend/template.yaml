@@ -1,3 +1,4 @@
+
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 
@@ -8,9 +9,13 @@ Globals:
     Runtime: nodejs22.x
     Timeout: 10
     MemorySize: 128
+    Environment:
+      Variables:
+        PICKUPS_TABLE: !Ref PickupsTable
+        REQUESTS_TABLE: !Ref RequestsTable
 
 Resources:
-  # API Gateway
+
   BlanketRunApi:
     Type: AWS::Serverless::Api
     Properties:
@@ -20,12 +25,39 @@ Resources:
         AllowHeaders: "'Content-Type'"
         AllowOrigin: "'*'"
 
-  # 1. Create Pickup
+  PickupsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pickupId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pickupId
+          KeyType: HASH
+
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: requestId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: requestId
+          KeyType: HASH
+
   CreatePickupFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: createPickup.handler
+      CodeUri: .
+      Handler: src/handlers/createPickup.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt PickupsTable.Arn
       Events:
         CreatePickup:
           Type: Api
@@ -34,12 +66,17 @@ Resources:
             Path: /pickups
             Method: POST
 
-  # 2. List Pickups
   ListPickupsFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: listPickups.handler
+      CodeUri: .
+      Handler: src/handlers/listPickups.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+              Resource: !GetAtt PickupsTable.Arn
       Events:
         ListPickups:
           Type: Api
@@ -48,12 +85,25 @@ Resources:
             Path: /pickups
             Method: GET
 
-  # 3. Claim Pickup
   ClaimPickupFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: claimPickup.handler
+      CodeUri: .
+      Handler: src/handlers/claimPickup.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt RequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:TransactWriteItems
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt RequestsTable.Arn
+                - !GetAtt PickupsTable.Arn
       Events:
         ClaimPickup:
           Type: Api
@@ -62,12 +112,18 @@ Resources:
             Path: /pickups/claim
             Method: POST
 
-  # 4. Deliver Pickup
   DeliverPickupFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: deliverPickup.handler
+      CodeUri: .
+      Handler: src/handlers/deliverPickup.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt PickupsTable.Arn
       Events:
         DeliverPickup:
           Type: Api
@@ -76,12 +132,17 @@ Resources:
             Path: /pickups/deliver
             Method: POST
 
-  # 5. List Requests
   ListRequestsFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: listRequests.handler
+      CodeUri: .
+      Handler: src/handlers/listRequests.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+              Resource: !GetAtt RequestsTable.Arn
       Events:
         ListRequests:
           Type: Api
@@ -90,12 +151,17 @@ Resources:
             Path: /requests
             Method: GET
 
-  # 6. Create Request
   CreateRequestFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: createRequest.handler
+      CodeUri: .
+      Handler: src/handlers/createRequest.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt RequestsTable.Arn
       Events:
         CreateRequest:
           Type: Api
@@ -104,12 +170,18 @@ Resources:
             Path: /requests
             Method: POST
 
-  # 7. Update Request
   UpdateRequestFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/handlers/
-      Handler: updateRequest.handler
+      CodeUri: .
+      Handler: src/handlers/updateRequest.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt RequestsTable.Arn
       Events:
         UpdateRequest:
           Type: Api
@@ -117,3 +189,8 @@ Resources:
             RestApiId: !Ref BlanketRunApi
             Path: /requests/{id}
             Method: PUT
+
+Outputs:
+  BlanketRunApiUrl:
+    Description: Blanket Run API Gateway endpoint
+    Value: !Sub "https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
