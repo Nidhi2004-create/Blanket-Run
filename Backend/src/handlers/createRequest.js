@@ -5,7 +5,15 @@ const { response } = require("../utils/response");
 
 exports.handler = async (event) => {
   try {
-    const body = JSON.parse(event.body || "{}");
+    let body;
+
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return response(400, {
+        error: "Invalid JSON in request body",
+      });
+    }
     const { shelterName, itemType, quantity, area, neededBy } = body;
 
     // Validate required fields
@@ -34,7 +42,11 @@ exports.handler = async (event) => {
         error: "Item type must be blanket or jacket",
       });
     }
-    if (!Number.isInteger(Number(quantity)) || Number(quantity) <= 0) {
+    if (
+      typeof quantity !== "number" ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
       return response(400, {
         error: "Quantity must be a positive integer",
       });

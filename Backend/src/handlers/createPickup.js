@@ -8,13 +8,22 @@ const { response } = require("../utils/response");
 exports.handler = async (event) => {
   try {
     // data sent by  frontend
-    const body = JSON.parse(event.body || "{}");
+    let body;
+
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return response(400, {
+        error: "Invalid JSON in request body",
+      });
+    }
 
     const { itemType, quantity, collectionPoint, area } = body;
 
     // Validate  input
     if (
       !["blanket", "jacket"].includes(itemType) ||
+      typeof quantity !== "number" ||
       !Number.isInteger(quantity) ||
       quantity <= 0 ||
       quantity > 500 ||

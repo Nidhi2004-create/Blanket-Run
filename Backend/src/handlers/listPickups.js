@@ -17,7 +17,15 @@ exports.handler = async (event) => {
         error: "Invalid status. Use available, claimed, delivered or all",
       });
     }
+    const optionalFilters = { area, claimedBy, collectionPoint };
 
+    for (const [field, value] of Object.entries(optionalFilters)) {
+      if (value !== undefined && (typeof value !== "string" || !value.trim())) {
+        return response(400, {
+          error: `${field} must be valid text`,
+        });
+      }
+    }
     //  DynamoDB filters
     const filters = [];
     const expressionNames = {};

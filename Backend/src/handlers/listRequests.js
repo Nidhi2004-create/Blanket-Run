@@ -7,7 +7,7 @@ exports.handler = async (event) => {
     const params = event.queryStringParameters || {};
 
     const { status = "open", shelterName, itemType } = params;
-    const validStatus = ["open", "fulfilled", "all"];
+    const validStatus = ["open", "cancelled", "all"];
 
     if (
       (shelterName !== undefined &&
@@ -19,6 +19,16 @@ exports.handler = async (event) => {
         error: "Shelter name and item type must be valid text",
       });
     }
+
+    if (
+      itemType !== undefined &&
+      !["blanket", "jacket"].includes(itemType.toLowerCase())
+    ) {
+      return response(400, {
+        error: "Item type must be blanket or jacket",
+      });
+    }
+
     if (!validStatus.includes(status)) {
       return response(400, {
         error: "Invalid status. Use open, fulfilled or all",

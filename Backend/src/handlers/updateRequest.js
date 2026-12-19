@@ -24,6 +24,18 @@ exports.handler = async (event) => {
         error: "Request body must be a JSON object",
       });
     }
+
+    const allowedFields = ["quantity", "neededBy", "status"];
+
+    const invalidFields = Object.keys(body).filter(
+      (field) => !allowedFields.includes(field),
+    );
+    if (invalidFields.length > 0) {
+      return response(400, {
+        error: `Invalid fields: ${invalidFields.join(", ")}`,
+      });
+    }
+
     const { quantity, neededBy, status } = body;
     if (
       quantity === undefined &&
@@ -37,7 +49,7 @@ exports.handler = async (event) => {
     if (
       quantity !== undefined &&
       (typeof quantity !== "number" ||
-        !Number.isFinite(quantity) ||
+        !Number.isInteger(quantity) ||
         quantity <= 0)
     ) {
       return response(400, {
@@ -58,17 +70,6 @@ exports.handler = async (event) => {
     if (status !== undefined && status !== "cancelled") {
       return response(400, {
         error: "Status can only be updated to cancelled",
-      });
-    }
-
-    const allowedFields = ["quantity", "neededBy", "status"];
-
-    const invalidFields = Object.keys(body).filter(
-      (field) => !allowedFields.includes(field),
-    );
-    if (invalidFields.length > 0) {
-      return response(400, {
-        error: `Invalid fields: ${invalidFields.join(", ")}`,
       });
     }
 

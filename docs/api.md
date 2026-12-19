@@ -231,7 +231,7 @@ Gets the list of shelter requests. This API is used on the Shelter page and by t
 | ------------- | ------------------------------------ | -------------------------------------- |
 | `status`      | `open` (default), `cancelled`, `all` | Shows requests based on their status   |
 | `shelterName` | `Asha Niketan`                       | Shows only requests from this shelter  |
-| `itemType`    | `blanket`                            | Shows only requests for this item type |
+| `itemType`    | `blanket`, `jacket`                  | Shows only requests for this item type |
 
 Results are arranged from newest to oldest (based on `createdAt`).
 
