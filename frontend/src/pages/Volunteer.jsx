@@ -215,7 +215,8 @@ function MyPickupCard({ p, requests, name, onChanged }) {
         <div className="font-semibold capitalize">{p.quantity} × {p.itemType}</div>
         <span className={`text-xs px-2 py-1 rounded-full ${p.status === "delivered" ? "bg-green-400/25 text-green-200" : "bg-sky-400/25 text-sky-100"}`}>{p.status}</span>
       </div>
-      <div className="text-sm muted">{p.collectionPoint} → {req ? `${req.shelterName}, {req && <Progress r={req} />}, ${req.area}` : "shelter"}</div>
+      <div className="text-sm muted">{p.collectionPoint} → {req ? `${req.shelterName}, ${req.area}` : "shelter"}</div>
+      {req && <Progress r={req} />}
 
       {cancelled && !redirecting && (
         <button onClick={() => setRedirecting(true)} className="btn mt-3">Redirect to another shelter</button>
@@ -244,14 +245,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
     };
   })}
 />
-            {requestId && (() => {
-  const r = requests.find((x) => x.requestId === requestId);
-  return r ? (
-    <p className="text-xs muted mt-2">
-      {r.shelterName}, {r.area} · needs {r.quantity - (r.claimedQuantity ?? 0)} of {r.quantity} {r.itemType}s · {urgency(r.neededBy).label}
-    </p>
-  ) : null;
-})()}
+            
             <div className="flex gap-2">
               <button disabled={!target || busy} onClick={redirect} className="btn">{busy ? "Redirecting…" : "Confirm"}</button>
               <button onClick={() => setRedirecting(false)} className="btn btn-ghost !w-auto px-4">Back</button>
