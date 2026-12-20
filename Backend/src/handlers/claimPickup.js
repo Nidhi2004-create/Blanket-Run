@@ -1,5 +1,6 @@
 const { docClient } = require("../config/dynamo");
 const { response } = require("../utils/response");
+const { normalizeName } = require("../utils/normalize");
 const { GetCommand, TransactWriteCommand } = require("@aws-sdk/lib-dynamodb");
 
 exports.handler = async (event) => {
@@ -21,7 +22,7 @@ exports.handler = async (event) => {
       });
     }
 
-    const { pickupId, volunteerName, requestId } = body;
+    const { pickupId, volunteerName, requestId, teamName } = body;
 
     if (
       typeof pickupId !== "string" ||
@@ -35,6 +36,24 @@ exports.handler = async (event) => {
         error: "pickupId, volunteerName and requestId are required",
       });
     }
+
+    const cleanVolunteer = volunteerName.trim();
+    if (cleanVolunteer.length > 60) {
+      return response(400, {
+        error: "volunteerName must be at most 60 characters",
+      });
+    }
+
+    if (teamName !== undefined && teamName !== null) {
+      if (typeof teamName !== "string" || teamName.trim().length > 40) {
+        return response(400, {
+          error: "teamName must be a string of at most 40 characters",
+        });
+      }
+    }
+
+    const cleanTeam = typeof teamName === "string" && teamName.trim() ? teamName.trim() : null;
+    const teamKey = cleanTeam ? normalizeName(cleanTeam) : null;
 
     // 2. Read table names
     const requestsTable = process.env.REQUESTS_TABLE;
@@ -173,7 +192,7 @@ exports.handler = async (event) => {
               TableName: pickupsTable,
               Key: { pickupId },
               UpdateExpression:
-                "SET #status = :claimed, claimedBy = :volunteer, claimedAt = :claimedAt, requestId = :requestId, requestVersion = :requestVersion",
+                "SET #status = :claimed, claimedBy = :volunteer, claimedByKey = :volunteerKey, teamName = :teamName, teamKey = :teamKey, claimedAt = :claimedAt, requestId = :requestId, requestVersion = :requestVersion",
               ConditionExpression: "#status = :available",
               ExpressionAttributeNames: {
                 "#status": "status",
@@ -181,7 +200,10 @@ exports.handler = async (event) => {
               ExpressionAttributeValues: {
                 ":available": "available",
                 ":claimed": "claimed",
-                ":volunteer": volunteerName.trim(),
+                ":volunteer": cleanVolunteer,
+                ":volunteerKey": normalizeName(cleanVolunteer),
+                ":teamName": cleanTeam,
+                ":teamKey": teamKey,
                 ":claimedAt": claimedAt,
                 ":requestId": requestId,
                 ":requestVersion": shelterRequest.version,
@@ -195,7 +217,9 @@ exports.handler = async (event) => {
     return response(200, {
       message: "Pickup claimed successfully",
       pickupId,
-      volunteerName: volunteerName.trim(),
+      volunteerName: cleanVolunteer,
+      claimedBy: cleanVolunteer,
+      teamName: cleanTeam,
       requestId,
       pickupQuantity,
       claimedQuantity: newClaimedQuantity,

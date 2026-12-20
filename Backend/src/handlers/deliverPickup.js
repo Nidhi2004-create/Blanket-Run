@@ -1,5 +1,6 @@
 const { docClient } = require("../config/dynamo");
 const { response } = require("../utils/response");
+const { canActOnPickup } = require("../utils/normalize");
 const { GetCommand, UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 
 exports.handler = async (event) => {
@@ -19,7 +20,7 @@ exports.handler = async (event) => {
         error: "Request body must be a JSON object",
       });
     }
-    const { pickupId, volunteerName } = body;
+    const { pickupId, volunteerName, teamName } = body;
 
     if (
       typeof pickupId !== "string" ||
@@ -32,10 +33,17 @@ exports.handler = async (event) => {
       });
     }
 
-    const pickupsTable = process.env.PICKUPS_TABLE;
+    if (teamName !== undefined && teamName !== null && typeof teamName !== "string") {
+      return response(400, {
+        error: "teamName must be a string",
+      });
+    }
 
-    if (!pickupsTable) {
-      throw new Error("PICKUPS_TABLE environment variable is missing");
+    const pickupsTable = process.env.PICKUPS_TABLE;
+    const requestsTable = process.env.REQUESTS_TABLE;
+
+    if (!pickupsTable || !requestsTable) {
+      throw new Error("DynamoDB table environment variables are missing");
     }
 
     // 2. Fetch pickup details
@@ -62,43 +70,69 @@ exports.handler = async (event) => {
       });
     }
 
-    // 4. Verify the volunteer who claimed it
-    if (pickup.claimedBy !== volunteerName) {
+    // 4. Verify the volunteer (or teammate) who claimed it
+    if (!canActOnPickup(pickup, volunteerName, teamName)) {
       return response(403, {
         error:
           "Only the volunteer who claimed this pickup can mark it as delivered",
       });
     }
 
+    // 4b. Check linked request is not cancelled
+    if (pickup.requestId) {
+      const reqResult = await docClient.send(
+        new GetCommand({
+          TableName: requestsTable,
+          Key: { requestId: pickup.requestId },
+          ConsistentRead: true,
+        }),
+      );
+      if (reqResult.Item && reqResult.Item.status === "cancelled") {
+        return response(409, {
+          error:
+            "The shelter cancelled this request. Redirect this bundle to another shelter before delivering.",
+        });
+      }
+    }
+
     // 5. Update pickup status conditionally
     const deliveredAt = new Date().toISOString();
+    const cleanVolunteer = volunteerName.trim();
 
-    await docClient.send(
+    const updated = await docClient.send(
       new UpdateCommand({
         TableName: pickupsTable,
         Key: { pickupId },
         UpdateExpression:
-          "SET #status = :delivered, deliveredAt = :deliveredAt",
-        ConditionExpression: "#status = :claimed AND claimedBy = :volunteer",
+          "SET #status = :delivered, deliveredAt = :deliveredAt, deliveredBy = :deliveredBy",
+        ConditionExpression: "#status = :claimed",
         ExpressionAttributeNames: {
           "#status": "status",
         },
         ExpressionAttributeValues: {
           ":claimed": "claimed",
           ":delivered": "delivered",
-          ":volunteer": volunteerName,
           ":deliveredAt": deliveredAt,
+          ":deliveredBy": cleanVolunteer,
         },
         ReturnValues: "ALL_NEW",
       }),
     );
 
+    const attrs = updated.Attributes || pickup;
+
     return response(200, {
       message: "Pickup delivered successfully",
       pickupId,
-      volunteerName,
+      volunteerName: cleanVolunteer,
       status: "delivered",
       deliveredAt,
+      deliveredBy: attrs.deliveredBy ?? cleanVolunteer,
+      claimedBy: attrs.claimedBy,
+      teamName: attrs.teamName ?? null,
+      requestId: attrs.requestId ?? null,
+      itemType: attrs.itemType,
+      quantity: attrs.quantity,
     });
   } catch (error) {
     console.error("Deliver pickup error:", error);

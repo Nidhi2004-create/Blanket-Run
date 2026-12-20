@@ -425,3 +425,13 @@ The volunteer can use `POST /pickups/reassign` to move an affected pickup to ano
 | Dec 20 | Added pickup reassignment endpoint                           | Team               |
 | Dec 20 | Added request claimed quantity tracking and fulfilled status | Team               |
 | Dec 20 | Added quantity limits and redirect suggestion support        | Team               |
+
+---
+
+## Change Log — December 20, 2026
+
+- **`GET /requests`**: Added `fulfilled` to valid `status` values (`open`, `fulfilled`, `cancelled`, `all`).
+- **`GET /pickups`**: Added optional `requestId` query parameter for exact-match filtering.
+- **`POST /pickups/claim`**, **`POST /pickups/deliver`**, **`POST /pickups/reassign`**: Added optional `teamName` (string, max 40 chars). Claim stores `claimedByKey`, `teamName`, `teamKey` on the pickup; deliver stores `deliveredBy` and returns `deliveredBy`, `claimedBy`, `teamName`, `requestId`, `itemType`, `quantity`.
+- **`POST /requests`**: Returns `{ message, request }` with `claimedQuantity: 0`.
+- **`PUT /requests/{id}`**: Optimistic concurrency check on `version` and `claimedQuantity` (returns 409 on race). `redirectRequired` / `needsRedirect` is `true` only when `status` is updated to `cancelled` and claimed pickups exist (`affectedPickups`, `redirectSuggestions`).

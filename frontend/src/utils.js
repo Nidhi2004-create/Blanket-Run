@@ -22,11 +22,28 @@ export function sortRequests(list) {
   return [...list].sort((a, b) => rank(a) - rank(b) || new Date(a.neededBy) - new Date(b.neededBy));
 }
 
-const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+export function normName(s) {
+  return String(s ?? "")
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
 
-// short, one-line label for dropdown options
-export function optionLabel(r) {
-  const u = urgency(r.neededBy);
-  const left = r.quantity - (r.claimedQuantity ?? 0);
-  return `${u.icon} ${clip(r.shelterName, 18)} · ${clip(r.area, 14)} · ${left} needed · ${u.label.replace("needed ", "")}`;
+export function sameName(a, b) {
+  const na = normName(a);
+  return Boolean(na && na === normName(b));
+}
+
+export function fmtWhen(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 }

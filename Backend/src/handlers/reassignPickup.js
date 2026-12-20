@@ -1,5 +1,6 @@
 const { docClient } = require("../config/dynamo");
 const { response } = require("../utils/response");
+const { canActOnPickup } = require("../utils/normalize");
 const { GetCommand, TransactWriteCommand } = require("@aws-sdk/lib-dynamodb");
 
 exports.handler = async (event) => {
@@ -19,7 +20,7 @@ exports.handler = async (event) => {
       });
     }
 
-    const { pickupId, volunteerName, newRequestId } = body;
+    const { pickupId, volunteerName, newRequestId, teamName } = body;
 
     if (
       typeof pickupId !== "string" ||
@@ -31,6 +32,12 @@ exports.handler = async (event) => {
     ) {
       return response(400, {
         error: "pickupId, volunteerName and newRequestId are required",
+      });
+    }
+
+    if (teamName !== undefined && teamName !== null && typeof teamName !== "string") {
+      return response(400, {
+        error: "teamName must be a string",
       });
     }
 
@@ -63,7 +70,7 @@ exports.handler = async (event) => {
       });
     }
 
-    if (pickup.claimedBy !== volunteerName.trim()) {
+    if (!canActOnPickup(pickup, volunteerName, teamName)) {
       return response(403, {
         error: "Only the volunteer who claimed this pickup can reassign it",
       });
@@ -229,13 +236,12 @@ exports.handler = async (event) => {
               UpdateExpression:
                 "SET requestId = :newRequestId, requestVersion = :newVersion, reassignedAt = :updatedAt",
               ConditionExpression:
-                "#status = :claimed AND claimedBy = :volunteer AND requestId = :oldRequestId",
+                "#status = :claimed AND requestId = :oldRequestId",
               ExpressionAttributeNames: {
                 "#status": "status",
               },
               ExpressionAttributeValues: {
                 ":claimed": "claimed",
-                ":volunteer": volunteerName.trim(),
                 ":oldRequestId": pickup.requestId,
                 ":newRequestId": newRequestId,
                 ":newVersion": newRequest.version,

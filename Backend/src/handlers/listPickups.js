@@ -12,6 +12,7 @@ exports.handler = async (event) => {
       claimedBy,
       collectionPoint,
       itemType,
+      requestId,
     } = params;
     if (typeof rawStatus !== "string") {
       return response(400, {
@@ -29,7 +30,7 @@ exports.handler = async (event) => {
         error: "Invalid status. Use available, claimed, delivered or all",
       });
     }
-    const optionalFilters = { area, claimedBy, collectionPoint };
+    const optionalFilters = { area, claimedBy, collectionPoint, requestId };
 
     if (
       itemType !== undefined &&
@@ -85,6 +86,12 @@ exports.handler = async (event) => {
       filters.push("#itemType = :itemType");
       expressionNames["#itemType"] = "itemType";
       expressionValues[":itemType"] = itemType.trim().toLowerCase();
+    }
+
+    if (requestId) {
+      filters.push("#requestId = :requestId");
+      expressionNames["#requestId"] = "requestId";
+      expressionValues[":requestId"] = requestId.trim();
     }
 
     if (!process.env.PICKUPS_TABLE) {

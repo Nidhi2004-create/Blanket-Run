@@ -1,122 +1,192 @@
 import ShelterPicker from "../components/ShelterPicker";
-import { urgency, sortRequests } from "../utils";
+import { urgency, sortRequests, sameName, normName, fmtWhen } from "../utils";
 import Progress from "../components/Progress";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import toast from "react-hot-toast";
-import { listPickups, listRequests, claimPickup, deliverPickup, reassignPickup} from "../api";
+import { listPickups, listRequests, claimPickup, deliverPickup, reassignPickup } from "../api";
 import PageShell from "../components/PageShell";
-import TiltCard from "../components/TiltCard";
-const TAB_LABELS = { available: "Available Pickups", requests: "Open Requests", mine: "My Pickups" };
+const TAB_LABELS = { available: "Available Pickups", requests: "Open Requests", mine: "My Pickups", team: "My team" };
 
 export default function Volunteer() {
   const [name, setName] = useState(localStorage.getItem("volunteerName") || "");
+  const [team, setTeam] = useState(localStorage.getItem("volunteerTeam") || "");
+  const [editingTeam, setEditingTeam] = useState(false);
+  const [teamDraft, setTeamDraft] = useState(team);
   const [tab, setTab] = useState("available");
-  const [available, setAvailable] = useState([]);
-  const [mine, setMine] = useState([]);
+  const [allPickups, setAllPickups] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const loadedOnce = useRef(false);
 
   const load = useCallback(async () => {
+    if (!loadedOnce.current) setLoading(true);
     try {
       const [a, r] = await Promise.all([
-        listPickups({ status: "available" }),
+        listPickups({ status: "all" }),
         listRequests({ status: "all" }),
       ]);
-      setAvailable(a.pickups ?? []);
+      setAllPickups(a.pickups ?? []);
       setRequests(r.requests ?? []);
-      if (name) {
-        const m = await listPickups({ status: "all", claimedBy: name });
-        setMine(m.pickups ?? []);
-      }
       setError("");
+      loadedOnce.current = true;
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
     }
-  }, [name]);
+  }, []);
 
   useEffect(() => {
+    loadedOnce.current = false;
     load();
     const t = setInterval(load, 20000);
     const onVisible = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVisible);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVisible); };
-  }, [load]);
+  }, [load, name]);
 
   function switchVolunteer() {
-  localStorage.removeItem("volunteerName");
-  setName("");
-  setMine([]);
-  setTab("available");
-}
-
-  if (!name) {
-    return <NamePrompt onSave={(n) => { localStorage.setItem("volunteerName", n); setName(n); }} />;
+    localStorage.removeItem("volunteerName");
+    localStorage.removeItem("volunteerTeam");
+    setName("");
+    setTeam("");
+    setAllPickups([]);
+    setTab("available");
   }
 
+  function saveTeam() {
+    const clean = teamDraft.trim();
+    if (clean) localStorage.setItem("volunteerTeam", clean);
+    else localStorage.removeItem("volunteerTeam");
+    setTeam(clean);
+    setEditingTeam(false);
+    if (!clean && tab === "team") setTab("available");
+  }
+
+  const available = useMemo(
+    () => allPickups.filter((p) => p.status === "available"),
+    [allPickups],
+  );
+
+  const mine = useMemo(() => {
+    if (!name) return [];
+    return allPickups.filter((p) =>
+      p.status !== "available" &&
+      (sameName(p.claimedBy, name) || (team && sameName(p.teamName, team))),
+    );
+  }, [allPickups, name, team]);
+
+  const teamPickups = useMemo(() => {
+    if (!team) return [];
+    return allPickups.filter((p) => p.status !== "available" && sameName(p.teamName, team));
+  }, [allPickups, team]);
+
+  if (!name) {
+    return (
+      <NamePrompt
+        onSave={(n, t) => {
+          localStorage.setItem("volunteerName", n);
+          if (t) localStorage.setItem("volunteerTeam", t);
+          else localStorage.removeItem("volunteerTeam");
+          setName(n);
+          setTeam(t);
+          setTeamDraft(t);
+        }}
+      />
+    );
+  }
+
+  const visibleTabs = Object.keys(TAB_LABELS).filter((k) => k !== "team" || Boolean(team));
+
   return (
-  <PageShell title={`Hi, ${name}`}>
-    <div className="flex items-center justify-between mb-4 text-sm">
-  <span className="muted">Volunteering as <strong className="text-white">{name}</strong></span>
-  <button onClick={switchVolunteer} className="home-btn">Switch volunteer</button>
-</div>
-    <div className="flex flex-wrap gap-2 mb-4">
-  {Object.keys(TAB_LABELS).map((t) => (
-    <button key={t} onClick={() => setTab(t)}
-      className={`btn !w-auto px-4 ${tab === t ? "" : "btn-ghost"}`}>
-      {TAB_LABELS[t]}
-    </button>
-  ))}
-</div>
+    <PageShell title={`Hi, ${name}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="muted">Volunteering as <strong className="text-white">{name}</strong></span>
+          {team && <span className="text-xs px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-200">Team {team}</span>}
+          {!editingTeam ? (
+            <button onClick={() => { setTeamDraft(team); setEditingTeam(true); }} className="home-btn">
+              {team ? "Change team" : "Join team"}
+            </button>
+          ) : (
+            <span className="flex items-center gap-1">
+              <input className="field !w-36 !py-1 text-xs" placeholder="Team name" maxLength={40} value={teamDraft} onChange={(e) => setTeamDraft(e.target.value)} />
+              <button onClick={saveTeam} className="home-btn">Save</button>
+              <button onClick={() => setEditingTeam(false)} className="home-btn">Cancel</button>
+            </span>
+          )}
+        </div>
+        <button onClick={switchVolunteer} className="home-btn">Switch volunteer</button>
+      </div>
+      <div className="flex flex-wrap gap-2 mb-4">
+        {visibleTabs.map((t) => (
+          <button key={t} onClick={() => setTab(t)}
+            className={`btn !w-auto px-4 ${tab === t ? "" : "btn-ghost"}`}>
+            {TAB_LABELS[t]}
+          </button>
+        ))}
+      </div>
 
-    {loading && <p className="muted">Loading…</p>}
-    {error && <p className="text-red-300">Couldn't load data: {error}</p>}
+      {loading && <p className="muted">Loading…</p>}
+      {error && <p className="text-red-300">Couldn't load data: {error}</p>}
 
-    {tab === "available" && !loading && !error && (
-      available.length === 0
-        ? <p className="muted">No pickups right now. Check back soon.</p>
-        : available.map((p) => (
-            <PickupCard key={p.pickupId} p={p} requests={requests} name={name} onChanged={load} />
-          ))
-    )}
+      {tab === "available" && !loading && !error && (
+        available.length === 0
+          ? <p className="muted">No pickups right now. Check back soon.</p>
+          : available.map((p) => (
+              <PickupCard key={p.pickupId} p={p} requests={requests} name={name} team={team} onChanged={load} />
+            ))
+      )}
 
-    {tab === "requests" && !loading && !error && <RequestsTab requests={requests} />}
+      {tab === "requests" && !loading && !error && <RequestsTab requests={requests} />}
 
-    {tab === "mine" && !loading && !error && (
-      mine.length === 0
-        ? <p className="muted">You haven't claimed anything yet.</p>
-        : mine.map((p) => (
-            <MyPickupCard key={p.pickupId} p={p} requests={requests} name={name} onChanged={load} />
-          ))
-    )}
-  </PageShell>
-);
+      {tab === "mine" && !loading && !error && (
+        mine.length === 0
+          ? <p className="muted">You haven't claimed anything yet.</p>
+          : mine.map((p) => (
+              <MyPickupCard key={p.pickupId} p={p} requests={requests} name={name} team={team} onChanged={load} />
+            ))
+      )}
+
+      {tab === "team" && team && !loading && !error && (
+        <TeamTab team={team} pickups={teamPickups} />
+      )}
+    </PageShell>
+  );
 }
 
 function NamePrompt({ onSave }) {
   const [v, setV] = useState("");
+  const [t, setT] = useState("");
   return (
     <PageShell title="🧣 Volunteer">
-      <div className="glass p-5 max-w-sm">
-        <h2 className="text-lg font-semibold mb-3">What's your name?</h2>
-        <input className="field mb-3" value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Ravi" maxLength={60} />
-        <button disabled={!v.trim()} onClick={() => onSave(v.trim())} className="btn">Continue</button>
+      <div className="glass p-5 max-w-sm space-y-3">
+        <h2 className="text-lg font-semibold">What's your name?</h2>
+        <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Ravi" maxLength={60} />
+        <div>
+          <input className="field" value={t} onChange={(e) => setT(e.target.value)} placeholder="Team name (optional)" maxLength={40} />
+          <p className="text-xs muted mt-1">Use the same team name as your friends to deliver together</p>
+        </div>
+        <button disabled={!v.trim()} onClick={() => onSave(v.trim(), t.trim())} className="btn">Continue</button>
       </div>
     </PageShell>
   );
 }
 
-function PickupCard({ p, requests, name, onChanged }) {
+function PickupCard({ p, requests, name, team, onChanged }) {
   const matching = sortRequests(requests.filter((r) => r.status === "open" && r.itemType === p.itemType));
+  const leftOf = (r) => r.quantity - (r.claimedQuantity ?? 0);
+  const fits = (r) => leftOf(r) >= p.quantity;
+  const anyFits = matching.some(fits);
+  const ordered = [...matching].sort((a, b) => fits(b) - fits(a));
   const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function claim() {
     setBusy(true);
     try {
-      await claimPickup({ pickupId: p.pickupId, volunteerName: name, requestId });
+      await claimPickup({ pickupId: p.pickupId, volunteerName: name, requestId, ...(team ? { teamName: team } : {}) });
       toast.success("Claimed! Check My Pickups.");
     } catch (e) {
       toast.error(e.message);
@@ -130,23 +200,33 @@ function PickupCard({ p, requests, name, onChanged }) {
     <div className="glass p-4 mb-3">
       <div className="font-semibold capitalize">{p.quantity} × {p.itemType}</div>
       <div className="text-sm muted">{p.collectionPoint} · {p.area}</div>
-      <ShelterPicker
-  value={requestId}
-  onChange={setRequestId}
-  placeholder="Deliver to which shelter?"
-  options={matching.map((r) => {
-    const left = r.quantity - (r.claimedQuantity ?? 0);
-    const u = urgency(r.neededBy);
-    return {
-      value: r.requestId,
-      icon: u.icon,
-      title: r.shelterName,
-      sub: `${r.area} · ${r.claimedQuantity ?? 0}/${r.quantity} covered · ${u.label}`,
-      disabled: left < p.quantity,
-      note: left < p.quantity ? "too small for this bundle" : "",
-    };
-  })}
-/>
+
+      <div className="mt-3">
+        <ShelterPicker
+          value={requestId}
+          onChange={setRequestId}
+          placeholder="Deliver to which shelter?"
+          emptyText={`No shelter is asking for ${p.itemType}s right now.`}
+          options={ordered.map((r) => {
+            const u = urgency(r.neededBy);
+            return {
+              value: r.requestId,
+              icon: u.icon,
+              title: r.shelterName,
+              sub: `${r.area} · ${r.claimedQuantity ?? 0}/${r.quantity} covered · ${u.label}`,
+              disabled: !fits(r),
+              note: fits(r) ? "" : `needs only ${leftOf(r)}, this bundle has ${p.quantity}`,
+            };
+          })}
+        />
+      </div>
+
+      {matching.length > 0 && !anyFits && (
+        <p className="text-xs text-yellow-200 mt-2">
+          No open shelter needs as many as {p.quantity} {p.itemType}s right now. Bundles are given whole, so a shelter can post a bigger request, or the collection point can add a smaller bundle.
+        </p>
+      )}
+
       <button disabled={!requestId || busy} onClick={claim} className="btn mt-3">
         {busy ? "Claiming…" : "Claim"}
       </button>
@@ -154,13 +234,14 @@ function PickupCard({ p, requests, name, onChanged }) {
   );
 }
 
-function MyPickupCard({ p, requests, name, onChanged }) {
+function MyPickupCard({ p, requests, name, team, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [target, setTarget] = useState("");
   const req = requests.find((r) => r.requestId === p.requestId);
   const cancelled = p.status === "claimed" && req?.status === "cancelled";
   const changed = p.status === "claimed" && req && req.status !== "cancelled" && req.version !== p.requestVersion;
+  const isMine = sameName(p.claimedBy, name);
 
   const options = requests
     .filter((r) =>
@@ -173,7 +254,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
   async function deliver() {
     setBusy(true);
     try {
-      await deliverPickup({ pickupId: p.pickupId, volunteerName: name });
+      await deliverPickup({ pickupId: p.pickupId, volunteerName: name, ...(team ? { teamName: team } : {}) });
       toast.success(`You kept ${p.quantity} people warm tonight 🧣`, { duration: 5000 });
     } catch (e) {
       toast.error(e.message);
@@ -186,7 +267,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
   async function redirect() {
     setBusy(true);
     try {
-      await reassignPickup({ pickupId: p.pickupId, volunteerName: name, requestId: target });
+      await reassignPickup({ pickupId: p.pickupId, volunteerName: name, requestId: target, ...(team ? { teamName: team } : {}) });
       toast.success("Redirected to the new shelter!");
       setRedirecting(false);
       setTarget("");
@@ -216,6 +297,15 @@ function MyPickupCard({ p, requests, name, onChanged }) {
         <span className={`text-xs px-2 py-1 rounded-full ${p.status === "delivered" ? "bg-green-400/25 text-green-200" : "bg-sky-400/25 text-sky-100"}`}>{p.status}</span>
       </div>
       <div className="text-sm muted">{p.collectionPoint} → {req ? `${req.shelterName}, ${req.area}` : "shelter"}</div>
+      <div className="text-xs muted mt-0.5">
+        {isMine ? "Claimed by you" : `Claimed by ${p.claimedBy} (teammate)`}
+        {p.claimedAt ? ` · ${fmtWhen(p.claimedAt)}` : ""}
+      </div>
+      {p.status === "delivered" && (
+        <div className="text-xs text-green-200 mt-0.5">
+          Delivered by {p.deliveredBy ?? p.claimedBy} - {fmtWhen(p.deliveredAt)}
+        </div>
+      )}
       {req && <Progress r={req} />}
 
       {cancelled && !redirecting && (
@@ -294,6 +384,105 @@ function RequestsTab({ requests }) {
             </div>
           );
         })
+      )}
+    </div>
+  );
+}
+
+function TeamTab({ team, pickups }) {
+  const members = useMemo(() => {
+    const map = new Map();
+    for (const p of pickups) {
+      const k = normName(p.claimedBy);
+      if (!k) continue;
+      const entry = map.get(k) || { name: p.claimedBy, claimed: 0, deliveredItems: 0, onWayItems: 0 };
+      entry.claimed += 1;
+      const q = Number(p.quantity) || 0;
+      if (p.status === "delivered") entry.deliveredItems += q;
+      else entry.onWayItems += q;
+      map.set(k, entry);
+    }
+    return [...map.values()];
+  }, [pickups]);
+
+  const totals = useMemo(() => members.reduce(
+    (acc, m) => ({
+      claimed: acc.claimed + m.claimed,
+      deliveredItems: acc.deliveredItems + m.deliveredItems,
+      onWayItems: acc.onWayItems + m.onWayItems,
+    }),
+    { claimed: 0, deliveredItems: 0, onWayItems: 0 },
+  ), [members]);
+
+  return (
+    <div className="space-y-3">
+      <div className="glass p-4">
+        <div className="font-semibold mb-1">Team {team}</div>
+        <div className="text-xs muted">
+          {members.length} member{members.length === 1 ? "" : "s"} · {totals.claimed} bundles claimed · {totals.deliveredItems} items delivered · {totals.onWayItems} items on the way
+        </div>
+      </div>
+      {members.length === 0 ? (
+        <p className="muted">No team activity yet.</p>
+      ) : (
+        members.map((m) => (
+          <div key={m.name} className="glass p-3 flex justify-between items-center text-sm">
+            <span className="font-medium">{m.name}</span>
+            <span className="text-xs muted">
+              {m.claimed} claimed · {m.deliveredItems} delivered · {m.onWayItems} on the way
+            </span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+
+function TeamTab({ team, pickups }) {
+  const members = useMemo(() => {
+    const map = new Map();
+    for (const p of pickups) {
+      const k = normName(p.claimedBy);
+      if (!k) continue;
+      const entry = map.get(k) || { name: p.claimedBy, claimed: 0, deliveredItems: 0, onWayItems: 0 };
+      entry.claimed += 1;
+      const q = Number(p.quantity) || 0;
+      if (p.status === "delivered") entry.deliveredItems += q;
+      else entry.onWayItems += q;
+      map.set(k, entry);
+    }
+    return [...map.values()];
+  }, [pickups]);
+
+  const totals = useMemo(() => members.reduce(
+    (acc, m) => ({
+      claimed: acc.claimed + m.claimed,
+      deliveredItems: acc.deliveredItems + m.deliveredItems,
+      onWayItems: acc.onWayItems + m.onWayItems,
+    }),
+    { claimed: 0, deliveredItems: 0, onWayItems: 0 },
+  ), [members]);
+
+  return (
+    <div className="space-y-3">
+      <div className="glass p-4">
+        <div className="font-semibold mb-1">Team {team}</div>
+        <div className="text-xs muted">
+          {members.length} member{members.length === 1 ? "" : "s"} · {totals.claimed} bundles claimed · {totals.deliveredItems} items delivered · {totals.onWayItems} items on the way
+        </div>
+      </div>
+      {members.length === 0 ? (
+        <p className="muted">No team activity yet.</p>
+      ) : (
+        members.map((m) => (
+          <div key={m.name} className="glass p-3 flex justify-between items-center text-sm">
+            <span className="font-medium">{m.name}</span>
+            <span className="text-xs muted">
+              {m.claimed} claimed · {m.deliveredItems} delivered · {m.onWayItems} on the way
+            </span>
+          </div>
+        ))
       )}
     </div>
   );

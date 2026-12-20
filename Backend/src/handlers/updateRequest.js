@@ -144,6 +144,8 @@ exports.handler = async (event) => {
     const updateExpression = `SET ${updateExpressions.join(", ")}`;
     expressionNames["#status"] = "status";
     expressionValues[":cancelled"] = "cancelled";
+    expressionValues[":expectedVersion"] = existingRequest.version;
+    expressionValues[":currentClaimed"] = currentClaimed;
     const updateParams = {
       TableName: process.env.REQUESTS_TABLE,
       Key: {
@@ -154,38 +156,39 @@ exports.handler = async (event) => {
       ExpressionAttributeValues: expressionValues,
       ReturnValues: "ALL_NEW",
       ConditionExpression:
-        "attribute_exists(requestId) AND #status <> :cancelled",
+        "attribute_exists(requestId) AND #status <> :cancelled AND #version = :expectedVersion AND (attribute_not_exists(claimedQuantity) OR claimedQuantity = :currentClaimed)",
     };
 
     const result = await docClient.send(new UpdateCommand(updateParams));
     const updatedRequest = result.Attributes;
 
-    // Check whether the request was cancelled or its quantity reduced
-    const needsRedirect =
-      updatedRequest.status === "cancelled" ||
-      (existingRequest.quantity !== undefined &&
-        updatedRequest.quantity < existingRequest.quantity);
+    // Check whether the request was cancelled
+    const needsRedirect = updatedRequest.status === "cancelled";
 
     let redirectSuggestions = [];
     let affectedPickups = [];
 
     if (needsRedirect) {
-      // Find pickups claimed against this request
-      const pickupResult = await docClient.send(
-        new ScanCommand({
-          TableName: process.env.PICKUPS_TABLE,
-          FilterExpression: "requestId = :requestId AND #status = :claimed",
-          ExpressionAttributeNames: {
-            "#status": "status",
-          },
-          ExpressionAttributeValues: {
-            ":requestId": requestId,
-            ":claimed": "claimed",
-          },
-        }),
-      );
-
-      affectedPickups = pickupResult.Items || [];
+      // Find pickups claimed against this request (paginated)
+      let lastEvaluatedKey;
+      do {
+        const pickupResult = await docClient.send(
+          new ScanCommand({
+            TableName: process.env.PICKUPS_TABLE,
+            FilterExpression: "requestId = :requestId AND #status = :claimed",
+            ExpressionAttributeNames: {
+              "#status": "status",
+            },
+            ExpressionAttributeValues: {
+              ":requestId": requestId,
+              ":claimed": "claimed",
+            },
+            ...(lastEvaluatedKey && { ExclusiveStartKey: lastEvaluatedKey }),
+          }),
+        );
+        affectedPickups.push(...(pickupResult.Items || []));
+        lastEvaluatedKey = pickupResult.LastEvaluatedKey;
+      } while (lastEvaluatedKey);
 
       // Find alternative open requests only if a claimed pickup exists
       if (affectedPickups.length > 0) {
@@ -238,9 +241,11 @@ exports.handler = async (event) => {
       }
     }
 
+    const hasRedirect = needsRedirect && affectedPickups.length > 0;
     return response(200, {
       request: updatedRequest,
-      redirectRequired: needsRedirect && affectedPickups.length > 0,
+      redirectRequired: hasRedirect,
+      needsRedirect: hasRedirect,
       affectedPickups,
       redirectSuggestions,
     });
@@ -265,6 +270,10 @@ exports.handler = async (event) => {
             error: "This request is already cancelled.",
           });
         }
+
+        return response(409, {
+          error: "This request changed while you were editing. Refresh and try again.",
+        });
       } catch (readError) {
         console.error("Error checking request:", readError);
       }

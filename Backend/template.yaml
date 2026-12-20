@@ -97,6 +97,10 @@ Resources:
               Resource: !GetAtt RequestsTable.Arn
             - Effect: Allow
               Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt PickupsTable.Arn
+            - Effect: Allow
+              Action:
                 - dynamodb:TransactWriteItems
                 - dynamodb:UpdateItem
               Resource:
@@ -148,6 +152,10 @@ Resources:
                 - dynamodb:GetItem
                 - dynamodb:UpdateItem
               Resource: !GetAtt PickupsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt RequestsTable.Arn
       Events:
         DeliverPickup:
           Type: Api
@@ -205,7 +213,12 @@ Resources:
               Action:
                 - dynamodb:GetItem
                 - dynamodb:UpdateItem
+                - dynamodb:Scan
               Resource: !GetAtt RequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+              Resource: !GetAtt PickupsTable.Arn
       Events:
         UpdateRequest:
           Type: Api

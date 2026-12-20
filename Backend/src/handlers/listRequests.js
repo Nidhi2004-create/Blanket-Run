@@ -14,7 +14,7 @@ exports.handler = async (event) => {
     }
 
     const status = rawStatus.toLowerCase().trim();
-    const validStatus = ["open", "cancelled", "all"];
+    const validStatus = ["open", "fulfilled", "cancelled", "all"];
 
     if (
       (shelterName !== undefined &&
@@ -38,7 +38,7 @@ exports.handler = async (event) => {
 
     if (!validStatus.includes(status)) {
       return response(400, {
-        error: "Invalid status. Use open, cancelled or all",
+        error: "Invalid status. Use open, fulfilled, cancelled or all",
       });
     }
 
