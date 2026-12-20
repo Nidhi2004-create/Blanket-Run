@@ -146,8 +146,13 @@ function MyPickupCard({ p, requests, name, onChanged }) {
   const req = requests.find((r) => r.requestId === p.requestId);
   const cancelled = p.status === "claimed" && req?.status === "cancelled";
   const changed = p.status === "claimed" && req && req.status !== "cancelled" && req.version !== p.requestVersion;
+
   const options = requests
-    .filter((r) => r.status === "open" && r.itemType === p.itemType && r.requestId !== p.requestId && r.quantity - (r.claimedQuantity ?? 0) >= p.quantity)
+    .filter((r) =>
+      r.status === "open" &&
+      r.itemType === p.itemType &&
+      r.requestId !== p.requestId &&
+      r.quantity - (r.claimedQuantity ?? 0) >= p.quantity)
     .sort((a, b) => (b.area === p.area) - (a.area === p.area) || new Date(a.neededBy) - new Date(b.neededBy));
 
   async function deliver() {
@@ -169,6 +174,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
       await reassignPickup({ pickupId: p.pickupId, volunteerName: name, requestId: target });
       toast.success("Redirected to the new shelter!");
       setRedirecting(false);
+      setTarget("");
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -189,6 +195,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
           ❌ The shelter cancelled this request. Your bundle can still help someone else.
         </div>
       )}
+
       <div className="flex justify-between items-center">
         <div className="font-semibold capitalize">{p.quantity} × {p.itemType}</div>
         <span className={`text-xs px-2 py-1 rounded-full ${p.status === "delivered" ? "bg-green-400/25 text-green-200" : "bg-sky-400/25 text-sky-100"}`}>{p.status}</span>
@@ -198,29 +205,32 @@ function MyPickupCard({ p, requests, name, onChanged }) {
       {cancelled && !redirecting && (
         <button onClick={() => setRedirecting(true)} className="btn mt-3">Redirect to another shelter</button>
       )}
+
       {cancelled && redirecting && (
         options.length === 0 ? (
-          <p className="muted text-sm mt-3">No other open shelter needs {p.itemType}s right now.</p>
+          <div className="mt-3">
+            <p className="muted text-sm">No other open shelter can take {p.quantity} {p.itemType}s right now.</p>
+            <button onClick={() => setRedirecting(false)} className="btn btn-ghost mt-2">Back</button>
+          </div>
         ) : (
           <div className="mt-3 space-y-2">
-            <div className="space-y-2">
-  {matching.map((r) => {
-  const u = urgency(r.neededBy);
-  const left = r.quantity - (r.claimedQuantity ?? 0);
-  const fits = left >= p.quantity;
-  return (
-    <option key={r.requestId} value={r.requestId} disabled={!fits}>
-      {u.icon} {r.shelterName} ({r.area}) · {left} of {r.quantity} still needed{fits ? "" : " (too small for this bundle)"}
-    </option>
-  );
-})}
-</div>
+            <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">Choose a shelter</option>
+              {options.map((r) => {
+                const left = r.quantity - (r.claimedQuantity ?? 0);
+                return (
+                  <option key={r.requestId} value={r.requestId}>
+                    {urgency(r.neededBy).icon} {r.shelterName} ({r.area}){r.area === p.area ? " · same area" : ""} · needs {left}
+                  </option>
+                );
+              })}
+            </select>
             <div className="flex gap-2">
               <button disabled={!target || busy} onClick={redirect} className="btn">{busy ? "Redirecting…" : "Confirm"}</button>
               <button onClick={() => setRedirecting(false)} className="btn btn-ghost !w-auto px-4">Back</button>
             </div>
           </div>
-        ) 
+        )
       )}
 
       {p.status === "claimed" && !cancelled && (
