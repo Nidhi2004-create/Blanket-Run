@@ -68,6 +68,28 @@
           "response": []
         },
         {
+          "name": "Reassign Pickup",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"pickupId\": \"{{pickupId}}\",\r\n  \"volunteerName\": \"Anu\",\r\n  \"newRequestId\": \"{{newRequestId}}\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseURL}}/pickups/reassign",
+              "host": ["{{baseURL}}"],
+              "path": ["pickups", "reassign"]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Deliver Pickup",
           "request": {
             "method": "POST",
@@ -160,6 +182,10 @@
     },
     {
       "key": "requestId",
+      "value": ""
+    },
+    {
+      "key": "newRequestId",
       "value": ""
     }
   ]
