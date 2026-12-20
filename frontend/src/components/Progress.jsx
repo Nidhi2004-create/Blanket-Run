@@ -5,7 +5,7 @@ export default function Progress({ r }) {
   return (
     <div className="mt-2">
       <div className="flex justify-between text-xs muted">
-        <span>{done}/{r.quantity} covered</span>
+        <span><strong className="text-white">{done}/{r.quantity}</strong> covered</span>
         <span>{full ? "✅ fully covered" : done > 0 ? `🤝 Team up: ${r.quantity - done} still needed` : `${r.quantity} still needed`}</span>
       </div>
       <div className="h-2 rounded-full bg-white/15 overflow-hidden mt-1">

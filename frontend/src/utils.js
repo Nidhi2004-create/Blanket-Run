@@ -21,3 +21,12 @@ export function sortRequests(list) {
   const rank = (r) => (r.status === "open" ? 0 : 1);
   return [...list].sort((a, b) => rank(a) - rank(b) || new Date(a.neededBy) - new Date(b.neededBy));
 }
+
+const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+// short, one-line label for dropdown options
+export function optionLabel(r) {
+  const u = urgency(r.neededBy);
+  const left = r.quantity - (r.claimedQuantity ?? 0);
+  return `${u.icon} ${clip(r.shelterName, 18)} · ${clip(r.area, 14)} · ${left} needed · ${u.label.replace("needed ", "")}`;
+}

@@ -1,3 +1,4 @@
+import ShelterPicker from "../components/ShelterPicker";
 import { urgency, sortRequests } from "../utils";
 import Progress from "../components/Progress";
 import { useEffect, useState, useCallback } from "react";
@@ -44,12 +45,23 @@ export default function Volunteer() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVisible); };
   }, [load]);
 
+  function switchVolunteer() {
+  localStorage.removeItem("volunteerName");
+  setName("");
+  setMine([]);
+  setTab("available");
+}
+
   if (!name) {
     return <NamePrompt onSave={(n) => { localStorage.setItem("volunteerName", n); setName(n); }} />;
   }
 
   return (
   <PageShell title={`Hi, ${name}`}>
+    <div className="flex items-center justify-between mb-4 text-sm">
+  <span className="muted">Volunteering as <strong className="text-white">{name}</strong></span>
+  <button onClick={switchVolunteer} className="home-btn">Switch volunteer</button>
+</div>
     <div className="flex flex-wrap gap-2 mb-4">
   {Object.keys(TAB_LABELS).map((t) => (
     <button key={t} onClick={() => setTab(t)}
@@ -66,9 +78,7 @@ export default function Volunteer() {
       available.length === 0
         ? <p className="muted">No pickups right now. Check back soon.</p>
         : available.map((p) => (
-            <TiltCard key={p.pickupId} max={4}>
-              <PickupCard p={p} requests={requests} name={name} onChanged={load} />
-            </TiltCard>
+            <PickupCard key={p.pickupId} p={p} requests={requests} name={name} onChanged={load} />
           ))
     )}
 
@@ -120,18 +130,23 @@ function PickupCard({ p, requests, name, onChanged }) {
     <div className="glass p-4 mb-3">
       <div className="font-semibold capitalize">{p.quantity} × {p.itemType}</div>
       <div className="text-sm muted">{p.collectionPoint} · {p.area}</div>
-      <select className="field mt-3" value={requestId} onChange={(e) => setRequestId(e.target.value)}>
-        <option value="">Deliver to which shelter?</option>
-        {matching.map((r) => {
-  const u = urgency(r.neededBy);
-  const left = r.quantity - (r.claimedQuantity ?? 0);
-  return (
-    <option key={r.requestId} value={r.requestId}>
-      {u.icon} {r.shelterName} ({r.area}) · {left} of {r.quantity} still needed · {u.label}
-    </option>
-  );
-})}
-      </select>
+      <ShelterPicker
+  value={requestId}
+  onChange={setRequestId}
+  placeholder="Deliver to which shelter?"
+  options={matching.map((r) => {
+    const left = r.quantity - (r.claimedQuantity ?? 0);
+    const u = urgency(r.neededBy);
+    return {
+      value: r.requestId,
+      icon: u.icon,
+      title: r.shelterName,
+      sub: `${r.area} · ${r.claimedQuantity ?? 0}/${r.quantity} covered · ${u.label}`,
+      disabled: left < p.quantity,
+      note: left < p.quantity ? "too small for this bundle" : "",
+    };
+  })}
+/>
       <button disabled={!requestId || busy} onClick={claim} className="btn mt-3">
         {busy ? "Claiming…" : "Claim"}
       </button>
@@ -200,7 +215,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
         <div className="font-semibold capitalize">{p.quantity} × {p.itemType}</div>
         <span className={`text-xs px-2 py-1 rounded-full ${p.status === "delivered" ? "bg-green-400/25 text-green-200" : "bg-sky-400/25 text-sky-100"}`}>{p.status}</span>
       </div>
-      <div className="text-sm muted">{p.collectionPoint} → {req ? `${req.shelterName}, ${req.area}` : "shelter"}</div>
+      <div className="text-sm muted">{p.collectionPoint} → {req ? `${req.shelterName}, {req && <Progress r={req} />}, ${req.area}` : "shelter"}</div>
 
       {cancelled && !redirecting && (
         <button onClick={() => setRedirecting(true)} className="btn mt-3">Redirect to another shelter</button>
@@ -214,17 +229,29 @@ function MyPickupCard({ p, requests, name, onChanged }) {
           </div>
         ) : (
           <div className="mt-3 space-y-2">
-            <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="">Choose a shelter</option>
-              {options.map((r) => {
-                const left = r.quantity - (r.claimedQuantity ?? 0);
-                return (
-                  <option key={r.requestId} value={r.requestId}>
-                    {urgency(r.neededBy).icon} {r.shelterName} ({r.area}){r.area === p.area ? " · same area" : ""} · needs {left}
-                  </option>
-                );
-              })}
-            </select>
+            <ShelterPicker
+  value={target}
+  onChange={setTarget}
+  options={options.map((r) => {
+    const left = r.quantity - (r.claimedQuantity ?? 0);
+    const u = urgency(r.neededBy);
+    return {
+      value: r.requestId,
+      icon: u.icon,
+      title: r.shelterName,
+      sub: `${r.area} · needs ${left} · ${u.label}`,
+      note: r.area === p.area ? "same area" : "",
+    };
+  })}
+/>
+            {requestId && (() => {
+  const r = requests.find((x) => x.requestId === requestId);
+  return r ? (
+    <p className="text-xs muted mt-2">
+      {r.shelterName}, {r.area} · needs {r.quantity - (r.claimedQuantity ?? 0)} of {r.quantity} {r.itemType}s · {urgency(r.neededBy).label}
+    </p>
+  ) : null;
+})()}
             <div className="flex gap-2">
               <button disabled={!target || busy} onClick={redirect} className="btn">{busy ? "Redirecting…" : "Confirm"}</button>
               <button onClick={() => setRedirecting(false)} className="btn btn-ghost !w-auto px-4">Back</button>

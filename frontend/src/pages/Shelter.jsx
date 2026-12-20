@@ -1,10 +1,9 @@
-import { urgency, sortRequests } from "../utils";
-import Progress from "../components/Progress";
-import { Link } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
 import toast from "react-hot-toast";
 import { listRequests, createRequest, updateRequest } from "../api";
 import PageShell from "../components/PageShell";
+import Progress from "../components/Progress";
+import { urgency, sortRequests } from "../utils";
 
 const empty = { itemType: "blanket", quantity: "", area: "", neededBy: "" };
 
@@ -12,6 +11,7 @@ export default function Shelter() {
   const stored = localStorage.getItem("shelterName") || "";
   const [shelterName, setShelterName] = useState(stored);
   const [savedName, setSavedName] = useState(stored);
+  const [view, setView] = useState("mine");
   const [form, setForm] = useState(empty);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -19,10 +19,11 @@ export default function Shelter() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!savedName) return;
+    if (view === "mine" && !savedName) return;
     setLoading(true);
     try {
-      const d = await listRequests({ status: "all", shelterName: savedName });
+      const params = view === "mine" ? { status: "all", shelterName: savedName } : { status: "all" };
+      const d = await listRequests(params);
       setItems(d.requests ?? []);
       setError("");
     } catch (e) {
@@ -30,7 +31,7 @@ export default function Shelter() {
     } finally {
       setLoading(false);
     }
-  }, [savedName]);
+  }, [savedName, view]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -78,18 +79,26 @@ export default function Shelter() {
         <button disabled={busy} className="btn">{busy ? "Posting…" : "Post request"}</button>
       </form>
 
-      <h2 className="text-lg font-semibold mb-2">{savedName ? `Requests from ${savedName}` : "Your requests"}</h2>
+      <div className="flex gap-2 mb-3">
+        <button onClick={() => setView("mine")} className={`btn !w-auto px-4 ${view === "mine" ? "" : "btn-ghost"}`}>My requests</button>
+        <button onClick={() => setView("all")} className={`btn !w-auto px-4 ${view === "all" ? "" : "btn-ghost"}`}>All requests</button>
+      </div>
+      <h2 className="text-lg font-semibold mb-2">
+        {view === "all" ? "All shelter requests" : savedName ? `Requests from ${savedName}` : "Your requests"}
+      </h2>
+
       {loading && <p className="muted">Loading…</p>}
       {error && <p className="text-red-300">Couldn't load requests: {error}</p>}
-      {!loading && !error && savedName && items.length === 0 && <p className="muted">No requests yet.</p>}
-      {!savedName && <p className="muted">Post your first request to see it here.</p>}
-      {sortRequests(items).map((r) => <RequestRow key={r.requestId} r={r} onChanged={load} />)}
+      {!loading && !error && view === "mine" && !savedName && <p className="muted">Post your first request to see it here.</p>}
+      {!loading && !error && (view === "all" || savedName) && items.length === 0 && <p className="muted">No requests yet.</p>}
+      {sortRequests(items).map((r) => (
+        <RequestRow key={r.requestId} r={r} canEdit={r.shelterName === savedName} showName={view === "all"} onChanged={load} />
+      ))}
     </PageShell>
   );
 }
 
-function RequestRow({ r, onChanged }) {
-  const u = urgency(r.neededBy);
+function RequestRow({ r, canEdit, showName, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [qty, setQty] = useState(r.quantity);
   const [confirming, setConfirming] = useState(false);
@@ -117,17 +126,20 @@ function RequestRow({ r, onChanged }) {
   }
 
   const open = r.status === "open";
+  const u = urgency(r.neededBy);
   return (
     <div className="glass p-4 mb-3">
+      {showName && <div className="text-sm font-semibold mb-1">{r.shelterName}</div>}
       <div className="flex justify-between items-center">
         <div className="font-semibold capitalize">{r.quantity} × {r.itemType}</div>
         <span className={`text-xs px-2 py-1 rounded-full ${open ? "bg-green-400/25 text-green-200" : "bg-white/15 text-slate-200"}`}>{r.status}</span>
       </div>
       <div className="text-sm muted">{r.area} · {new Date(r.neededBy).toLocaleString()}</div>
-{open && <span className={`inline-block text-xs px-2 py-1 rounded-full mt-1 ${u.cls}`}>{u.icon} {u.label}</span>}
-<Progress r={r} />
-      <div className="text-xs text-sky-300/70">Edit version {r.version}</div>
-      {open && !editing && !confirming && (
+      {open && <span className={`inline-block text-xs px-2 py-1 rounded-full mt-1 ${u.cls}`}>{u.icon} {u.label}</span>}
+      <Progress r={r} />
+      <div className="text-xs text-sky-300/70 mt-1">Edit version {r.version}</div>
+
+      {open && canEdit && !editing && !confirming && (
         <div className="flex gap-2 mt-3">
           <button onClick={() => setEditing(true)} className="btn btn-ghost">Edit quantity</button>
           <button onClick={() => setConfirming(true)} className="btn btn-ghost">Cancel request</button>

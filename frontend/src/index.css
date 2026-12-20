@@ -106,3 +106,12 @@ h1, h2, .title-3d { font-family: "Fraunces", Georgia, serif; }
 }
 
 p, li { text-wrap: pretty; }
+
+.field option {
+  background: #0d1b33;
+  color: #ffffff;
+}
+.field option:disabled {
+  color: #6b7f9c;
+}
+select.field { max-width: 100%; text-overflow: ellipsis; }
