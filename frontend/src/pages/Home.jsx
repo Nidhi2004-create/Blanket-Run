@@ -1,6 +1,6 @@
+import Snow from "../components/Snow";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-
 import { listPickups, listRequests } from "../api";
 
 const roles = [
@@ -34,7 +34,7 @@ export default function Home() {
 
   return (
     <div className="relative min-h-screen overflow-hidden app-bg text-white">
-      
+      <Snow />
       <div className="relative z-10 max-w-md mx-auto p-6 pt-12 pb-16">
         <h1 className="title-3d text-5xl">Blanket Run</h1>
         <p className="muted mt-3 mb-8">
