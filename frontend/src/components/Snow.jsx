@@ -15,7 +15,7 @@ export default function Snow({ color = "#ffffff" }) {
     resize();
     window.addEventListener("resize", resize);
 
-    const count = window.innerWidth < 640 ? 50 : 110;
+    const count = window.innerWidth < 640 ? 25 : 55;
     const flakes = Array.from({ length: count }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,

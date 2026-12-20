@@ -1,3 +1,5 @@
+import { urgency, sortRequests } from "../utils";
+import Progress from "../components/Progress";
 import { Link } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
 import toast from "react-hot-toast";
@@ -61,7 +63,7 @@ export default function Shelter() {
   }
 
   return (
-    <PageShell title="🏠 Shelter requests">
+    <PageShell title="Shelter requests">
       <form onSubmit={submit} className="glass p-4 mb-6 space-y-3">
         <input className="field" placeholder="Shelter name" maxLength={60} value={shelterName} onChange={(e) => setShelterName(e.target.value)} />
         <select className="field" value={form.itemType} onChange={(e) => setForm({ ...form, itemType: e.target.value })}>
@@ -81,12 +83,13 @@ export default function Shelter() {
       {error && <p className="text-red-300">Couldn't load requests: {error}</p>}
       {!loading && !error && savedName && items.length === 0 && <p className="muted">No requests yet.</p>}
       {!savedName && <p className="muted">Post your first request to see it here.</p>}
-      {items.map((r) => <RequestRow key={r.requestId} r={r} onChanged={load} />)}
+      {sortRequests(items).map((r) => <RequestRow key={r.requestId} r={r} onChanged={load} />)}
     </PageShell>
   );
 }
 
 function RequestRow({ r, onChanged }) {
+  const u = urgency(r.neededBy);
   const [editing, setEditing] = useState(false);
   const [qty, setQty] = useState(r.quantity);
   const [confirming, setConfirming] = useState(false);
@@ -120,7 +123,9 @@ function RequestRow({ r, onChanged }) {
         <div className="font-semibold capitalize">{r.quantity} × {r.itemType}</div>
         <span className={`text-xs px-2 py-1 rounded-full ${open ? "bg-green-400/25 text-green-200" : "bg-white/15 text-slate-200"}`}>{r.status}</span>
       </div>
-      <div className="text-sm muted">{r.area} · needed by {new Date(r.neededBy).toLocaleString()}</div>
+      <div className="text-sm muted">{r.area} · {new Date(r.neededBy).toLocaleString()}</div>
+{open && <span className={`inline-block text-xs px-2 py-1 rounded-full mt-1 ${u.cls}`}>{u.icon} {u.label}</span>}
+<Progress r={r} />
       <div className="text-xs text-sky-300/70">Edit version {r.version}</div>
       {open && !editing && !confirming && (
         <div className="flex gap-2 mt-3">

@@ -1,8 +1,11 @@
+import { urgency, sortRequests } from "../utils";
+import Progress from "../components/Progress";
 import { useEffect, useState, useCallback } from "react";
 import toast from "react-hot-toast";
-import { listPickups, listRequests, claimPickup, deliverPickup } from "../api";
+import { listPickups, listRequests, claimPickup, deliverPickup, reassignPickup} from "../api";
 import PageShell from "../components/PageShell";
 import TiltCard from "../components/TiltCard";
+const TAB_LABELS = { available: "Available Pickups", requests: "Open Requests", mine: "My Pickups" };
 
 export default function Volunteer() {
   const [name, setName] = useState(localStorage.getItem("volunteerName") || "");
@@ -46,38 +49,40 @@ export default function Volunteer() {
   }
 
   return (
-    <PageShell title={`🧣 Hi, ${name}`}>
-      <div className="flex gap-2 mb-4">
-        {["available", "mine"].map((t) => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`btn !w-auto px-4 ${tab === t ? "" : "btn-ghost"}`}>
-            {t === "available" ? "Available Pickups" : "My Pickups"}
-          </button>
-        ))}
-      </div>
+  <PageShell title={`Hi, ${name}`}>
+    <div className="flex flex-wrap gap-2 mb-4">
+  {Object.keys(TAB_LABELS).map((t) => (
+    <button key={t} onClick={() => setTab(t)}
+      className={`btn !w-auto px-4 ${tab === t ? "" : "btn-ghost"}`}>
+      {TAB_LABELS[t]}
+    </button>
+  ))}
+</div>
 
-      {loading && <p className="muted">Loading…</p>}
-      {error && <p className="text-red-300">Couldn't load data: {error}</p>}
+    {loading && <p className="muted">Loading…</p>}
+    {error && <p className="text-red-300">Couldn't load data: {error}</p>}
 
-      {tab === "available" && !loading && !error && (
-        available.length === 0
-          ? <p className="muted">No pickups right now. Check back soon.</p>
-          : available.map((p) => (
-              <TiltCard key={p.pickupId} max={4}>
-                <PickupCard p={p} requests={requests} name={name} onChanged={load} />
-              </TiltCard>
-            ))
-      )}
+    {tab === "available" && !loading && !error && (
+      available.length === 0
+        ? <p className="muted">No pickups right now. Check back soon.</p>
+        : available.map((p) => (
+            <TiltCard key={p.pickupId} max={4}>
+              <PickupCard p={p} requests={requests} name={name} onChanged={load} />
+            </TiltCard>
+          ))
+    )}
 
-      {tab === "mine" && !loading && !error && (
-        mine.length === 0
-          ? <p className="muted">You haven't claimed anything yet.</p>
-          : mine.map((p) => (
-              <MyPickupCard key={p.pickupId} p={p} requests={requests} name={name} onChanged={load} />
-            ))
-      )}
-    </PageShell>
-  );
+    {tab === "requests" && !loading && !error && <RequestsTab requests={requests} />}
+
+    {tab === "mine" && !loading && !error && (
+      mine.length === 0
+        ? <p className="muted">You haven't claimed anything yet.</p>
+        : mine.map((p) => (
+            <MyPickupCard key={p.pickupId} p={p} requests={requests} name={name} onChanged={load} />
+          ))
+    )}
+  </PageShell>
+);
 }
 
 function NamePrompt({ onSave }) {
@@ -94,7 +99,7 @@ function NamePrompt({ onSave }) {
 }
 
 function PickupCard({ p, requests, name, onChanged }) {
-  const matching = requests.filter((r) => r.status === "open" && r.itemType === p.itemType);
+  const matching = sortRequests(requests.filter((r) => r.status === "open" && r.itemType === p.itemType));
   const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -104,7 +109,7 @@ function PickupCard({ p, requests, name, onChanged }) {
       await claimPickup({ pickupId: p.pickupId, volunteerName: name, requestId });
       toast.success("Claimed! Check My Pickups.");
     } catch (e) {
-      toast.error(e.status === 409 ? "Already claimed: " + e.message : e.message);
+      toast.error(e.message);
     } finally {
       setBusy(false);
       onChanged();
@@ -117,9 +122,15 @@ function PickupCard({ p, requests, name, onChanged }) {
       <div className="text-sm muted">{p.collectionPoint} · {p.area}</div>
       <select className="field mt-3" value={requestId} onChange={(e) => setRequestId(e.target.value)}>
         <option value="">Deliver to which shelter?</option>
-        {matching.map((r) => (
-          <option key={r.requestId} value={r.requestId}>{r.shelterName} ({r.area}) needs {r.quantity}</option>
-        ))}
+        {matching.map((r) => {
+  const u = urgency(r.neededBy);
+  const left = r.quantity - (r.claimedQuantity ?? 0);
+  return (
+    <option key={r.requestId} value={r.requestId}>
+      {u.icon} {r.shelterName} ({r.area}) · {left} of {r.quantity} still needed · {u.label}
+    </option>
+  );
+})}
       </select>
       <button disabled={!requestId || busy} onClick={claim} className="btn mt-3">
         {busy ? "Claiming…" : "Claim"}
@@ -130,14 +141,34 @@ function PickupCard({ p, requests, name, onChanged }) {
 
 function MyPickupCard({ p, requests, name, onChanged }) {
   const [busy, setBusy] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const [target, setTarget] = useState("");
   const req = requests.find((r) => r.requestId === p.requestId);
-  const changed = p.status === "claimed" && req && req.version !== p.requestVersion;
+  const cancelled = p.status === "claimed" && req?.status === "cancelled";
+  const changed = p.status === "claimed" && req && req.status !== "cancelled" && req.version !== p.requestVersion;
+  const options = requests
+    .filter((r) => r.status === "open" && r.itemType === p.itemType && r.requestId !== p.requestId && r.quantity - (r.claimedQuantity ?? 0) >= p.quantity)
+    .sort((a, b) => (b.area === p.area) - (a.area === p.area) || new Date(a.neededBy) - new Date(b.neededBy));
 
   async function deliver() {
     setBusy(true);
     try {
       await deliverPickup({ pickupId: p.pickupId, volunteerName: name });
-      toast.success("Marked as delivered. Thank you!");
+      toast.success(`You kept ${p.quantity} people warm tonight 🧣`, { duration: 5000 });
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  }
+
+  async function redirect() {
+    setBusy(true);
+    try {
+      await reassignPickup({ pickupId: p.pickupId, volunteerName: name, requestId: target });
+      toast.success("Redirected to the new shelter!");
+      setRedirecting(false);
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -150,7 +181,12 @@ function MyPickupCard({ p, requests, name, onChanged }) {
     <div className="glass p-4 mb-3">
       {changed && (
         <div className="bg-yellow-300/20 border border-yellow-300 text-yellow-100 rounded-lg p-2 mb-3 text-sm">
-          ⚠️ {req.status === "cancelled" ? "The shelter cancelled this request." : "The shelter updated this request."} Check the details before delivering.
+          ⚠️ The shelter updated this request. Check the details before delivering.
+        </div>
+      )}
+      {cancelled && (
+        <div className="bg-red-400/20 border border-red-300 text-red-100 rounded-lg p-2 mb-3 text-sm">
+          ❌ The shelter cancelled this request. Your bundle can still help someone else.
         </div>
       )}
       <div className="flex justify-between items-center">
@@ -158,13 +194,75 @@ function MyPickupCard({ p, requests, name, onChanged }) {
         <span className={`text-xs px-2 py-1 rounded-full ${p.status === "delivered" ? "bg-green-400/25 text-green-200" : "bg-sky-400/25 text-sky-100"}`}>{p.status}</span>
       </div>
       <div className="text-sm muted">{p.collectionPoint} → {req ? `${req.shelterName}, ${req.area}` : "shelter"}</div>
-      {req && req.quantity !== p.quantity && (
-  <div className="text-xs text-yellow-200 mt-1">Shelter now needs {req.quantity}</div>
-)}
-      {p.status === "claimed" && (
+
+      {cancelled && !redirecting && (
+        <button onClick={() => setRedirecting(true)} className="btn mt-3">Redirect to another shelter</button>
+      )}
+      {cancelled && redirecting && (
+        options.length === 0 ? (
+          <p className="muted text-sm mt-3">No other open shelter needs {p.itemType}s right now.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            <div className="space-y-2">
+  {matching.map((r) => {
+  const u = urgency(r.neededBy);
+  const left = r.quantity - (r.claimedQuantity ?? 0);
+  const fits = left >= p.quantity;
+  return (
+    <option key={r.requestId} value={r.requestId} disabled={!fits}>
+      {u.icon} {r.shelterName} ({r.area}) · {left} of {r.quantity} still needed{fits ? "" : " (too small for this bundle)"}
+    </option>
+  );
+})}
+</div>
+            <div className="flex gap-2">
+              <button disabled={!target || busy} onClick={redirect} className="btn">{busy ? "Redirecting…" : "Confirm"}</button>
+              <button onClick={() => setRedirecting(false)} className="btn btn-ghost !w-auto px-4">Back</button>
+            </div>
+          </div>
+        ) 
+      )}
+
+      {p.status === "claimed" && !cancelled && (
         <button disabled={busy} onClick={deliver} className="btn btn-green mt-3">
           {busy ? "Saving…" : "Mark Delivered"}
         </button>
+      )}
+    </div>
+  );
+}
+
+
+function RequestsTab({ requests }) {
+  const [area, setArea] = useState("all");
+  const open = sortRequests(requests.filter((r) => r.status === "open"));
+  const areas = [...new Set(open.map((r) => r.area))];
+  const shown = area === "all" ? open : open.filter((r) => r.area === area);
+
+  return (
+    <div>
+      <select className="field mb-3" value={area} onChange={(e) => setArea(e.target.value)}>
+        <option value="all">All areas</option>
+        {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+      </select>
+      {shown.length === 0 ? (
+        <p className="muted">No open requests right now.</p>
+      ) : (
+        shown.map((r) => {
+          const u = urgency(r.neededBy);
+          const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.shelterName}, ${r.area}`)}`;
+          return (
+            <div key={r.requestId} className="glass p-4 mb-3">
+              <div className="flex justify-between items-center gap-2">
+                <div className="font-semibold">{r.shelterName}</div>
+                <span className={`text-xs px-2 py-1 rounded-full ${u.cls}`}>{u.icon} {u.label}</span>
+              </div>
+              <div className="text-sm muted capitalize">{r.quantity} {r.itemType}s · {r.area}</div>
+              <Progress r={r} />
+              <a href={maps} target="_blank" rel="noreferrer" className="btn btn-ghost mt-3 block text-center">📍 Directions</a>
+            </div>
+          );
+        })
       )}
     </div>
   );
