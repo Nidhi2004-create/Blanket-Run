@@ -5,5 +5,25 @@
     "build": "npm run build",
     "output_directory": "dist"
   },
+  "routes": {
+    "/volunteer": {
+      "to": "/index.html"
+    },
+    "/volunteer/": {
+      "to": "/index.html"
+    },
+    "/shelter": {
+      "to": "/index.html"
+    },
+    "/shelter/": {
+      "to": "/index.html"
+    },
+    "/collection-point": {
+      "to": "/index.html"
+    },
+    "/collection-point/": {
+      "to": "/index.html"
+    }
+  },
   "spa_fallback": "/index.html"
 }
