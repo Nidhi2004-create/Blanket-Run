@@ -109,7 +109,7 @@ function PickupCard({ p, requests, name, onChanged }) {
       await claimPickup({ pickupId: p.pickupId, volunteerName: name, requestId });
       toast.success("Claimed! Check My Pickups.");
     } catch (e) {
-      toast.error(e.status === 409 ? "Already claimed: " + e.message : e.message);
+      toast.error(e.message);
     } finally {
       setBusy(false);
       onChanged();
@@ -147,7 +147,7 @@ function MyPickupCard({ p, requests, name, onChanged }) {
   const cancelled = p.status === "claimed" && req?.status === "cancelled";
   const changed = p.status === "claimed" && req && req.status !== "cancelled" && req.version !== p.requestVersion;
   const options = requests
-    .filter((r) => r.status === "open" && r.itemType === p.itemType)
+    .filter((r) => r.status === "open" && r.itemType === p.itemType && r.requestId !== p.requestId && r.quantity - (r.claimedQuantity ?? 0) >= p.quantity)
     .sort((a, b) => (b.area === p.area) - (a.area === p.area) || new Date(a.neededBy) - new Date(b.neededBy));
 
   async function deliver() {
@@ -204,16 +204,16 @@ function MyPickupCard({ p, requests, name, onChanged }) {
         ) : (
           <div className="mt-3 space-y-2">
             <div className="space-y-2">
-  {options.map((r) => {
-    const left = r.quantity - (r.claimedQuantity ?? 0);
-    return (
-      <button key={r.requestId} onClick={() => setTarget(r.requestId)}
-        className={`w-full flex justify-between items-center rounded-xl p-3 text-left border ${target === r.requestId ? "border-sky-300 bg-white/25" : "border-white/25 bg-white/10"}`}>
-        <span>{r.shelterName}</span>
-        <span className="text-xs muted">{r.area === p.area ? "Same area" : `Needs ${left}`}</span>
-      </button>
-    );
-  })}
+  {matching.map((r) => {
+  const u = urgency(r.neededBy);
+  const left = r.quantity - (r.claimedQuantity ?? 0);
+  const fits = left >= p.quantity;
+  return (
+    <option key={r.requestId} value={r.requestId} disabled={!fits}>
+      {u.icon} {r.shelterName} ({r.area}) · {left} of {r.quantity} still needed{fits ? "" : " (too small for this bundle)"}
+    </option>
+  );
+})}
 </div>
             <div className="flex gap-2">
               <button disabled={!target || busy} onClick={redirect} className="btn">{busy ? "Redirecting…" : "Confirm"}</button>
